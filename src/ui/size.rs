@@ -44,6 +44,16 @@ impl ControlSize {
         }
     }
 
+    pub const fn line_height_px(self) -> f32 {
+        match self {
+            Self::Xs => 16.0,
+            Self::Sm => 18.0,
+            Self::Md => 20.0,
+            Self::Lg => 22.0,
+            Self::Xl => 24.0,
+        }
+    }
+
     pub const fn icon_size_px(self) -> f32 {
         match self {
             Self::Xs => 12.0,

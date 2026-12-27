@@ -77,7 +77,7 @@ pub fn select_field_sized(
         .px(px(size.padding_x_px()))
         .rounded(px(size.radius_px()))
         .text_size(px(size.font_size_px()))
-        .line_height(px(size.font_size_px()))
+        .line_height(px(size.line_height_px()))
         .bg(rgb(BG_INPUT))
         .border_1()
         .border_color(rgb(BORDER_INPUT))

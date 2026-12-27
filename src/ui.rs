@@ -15,6 +15,7 @@ pub mod env_var_editor;
 pub mod form;
 pub mod icon;
 pub mod kbd;
+pub mod key_value_table;
 pub mod list_row;
 #[cfg(feature = "markdown")]
 pub mod markdown;
@@ -47,6 +48,7 @@ pub use form::{
 };
 pub use icon::icon;
 pub use kbd::Kbd;
+pub use key_value_table::{KeyValueEntry, KeyValueTable};
 pub use list_row::ListRow;
 #[cfg(feature = "markdown")]
 pub use markdown::{parse_inline_markdown, render_markdown, InlineSpan};

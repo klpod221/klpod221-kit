@@ -133,6 +133,15 @@ impl CodeEditor {
         cx.notify();
     }
 
+    pub fn set_language(&mut self, filename: &str, cx: &mut Context<Self>) {
+        let lang = Language::from_filename(filename);
+        if self.language != lang {
+            self.language = lang;
+            self.token_cache.lock().clear();
+            cx.notify();
+        }
+    }
+
     fn current_matches(&self, cx: &App) -> Vec<(usize, usize, usize)> {
         let q = self.find_input.read(cx).value();
         self.buffer.find_matches(q, false)

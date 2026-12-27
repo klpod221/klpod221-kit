@@ -607,7 +607,7 @@ impl Render for TextInput {
             .w_full()
             .when(!self.allow_newlines, |el| {
                 el.h(px(ctrl_size.height_px()))
-                    .line_height(px(ctrl_size.font_size_px()))
+                    .line_height(px(ctrl_size.line_height_px()))
             })
             .when(self.allow_newlines, |el| {
                 el.min_h(px(ctrl_size.height_px())).py_1p5()
