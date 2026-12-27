@@ -14,7 +14,8 @@ use gpui::{
 use klpod221_ui::theme::{ui_tokens, Theme};
 use klpod221_ui::ui::{
     alert_box, checkbox, divider, toggle_switch, AlertKind, Badge, Button, Card, ControlSize, Kbd,
-    ListRow, ProgressBar, SectionHeader, SettingRow, TabItem, Tabs, TextInput,
+    KeyValueEntry, KeyValueTable, ListRow, ProgressBar, SectionHeader, SettingRow, TabItem, Tabs,
+    TextInput,
 };
 
 const ACCENTS: &[(&str, u32)] = &[
@@ -36,6 +37,7 @@ struct Showcase {
     active_tab: usize,
     active_nav: usize,
     selected_row: usize,
+    kv_table: Entity<KeyValueTable>,
 }
 
 impl Showcase {
@@ -43,6 +45,15 @@ impl Showcase {
         let input_sm = cx.new(|cx| TextInput::new("Search (Sm)...", cx).sm());
         let input_md = cx.new(|cx| TextInput::new("Hostname or URL (Md)...", cx).md());
         let input_lg = cx.new(|cx| TextInput::new("Project name (Lg)...", cx).lg());
+        let kv_table = cx.new(|cx| {
+            KeyValueTable::new(
+                vec![
+                    KeyValueEntry::new("Content-Type", "application/json"),
+                    KeyValueEntry::new("Authorization", "Bearer ***"),
+                ],
+                cx,
+            )
+        });
         Self {
             is_light: false,
             accent_hex: ACCENTS[0].1,
@@ -54,6 +65,7 @@ impl Showcase {
             active_tab: 0,
             active_nav: 0,
             selected_row: 0,
+            kv_table,
         }
     }
 
@@ -471,6 +483,11 @@ impl Render for Showcase {
                 "ProgressBar",
                 &theme,
                 progress_demo,
+            ))
+            .child(Self::section_card(
+                "KeyValueTable",
+                &theme,
+                self.kv_table.clone(),
             ))
             .child(Self::section_card(
                 "ListRow & Kbd",

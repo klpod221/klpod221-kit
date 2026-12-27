@@ -64,7 +64,7 @@ Every interactive control (`Button`, `TextInput`, `Select`, `Badge`) shares the 
 ### 🧩 Core Components
 - **Navigation**: `Tabs` (`Underline`, `Pill`, `Vertical`) with `TabItem` (icon, badge, status dot, trailing slot)
 - **Actions & Inputs**: `Button` (Primary, Secondary, Active, Danger, Ghost), `TextInput`, `select_field` / `select_field_sized`, `checkbox`, `toggle_switch`, `confirm_delete_button`
-- **Layout & Lists**: `Card`, `SectionHeader`, `SettingRow`, `divider`, `vertical_divider`, `ListRow`, `ResizeHandle` (`Horizontal`, `Vertical`)
+- **Layout & Lists**: `Card`, `SectionHeader`, `SettingRow`, `divider`, `vertical_divider`, `ListRow`, `KeyValueTable` (`KeyValueEntry`), `ResizeHandle` (`Horizontal`, `Vertical`)
 - **Feedback & Display**: `Badge`, `Kbd`, `ProgressBar` (`Accent`, `Success`, `Warning`, `Danger`), `chip`, `alert_box`, `empty_state`, `render_toast_stack`
 - **Overlays**: `Modal`, `Drawer`, `ContextMenu` (`context_menu_store`, `render_context_menu_overlay`), `form_field`, `field_label`
 - **Icons**: bundled Lucide SVG icon helper (`icon(...)`)
@@ -89,10 +89,10 @@ Add `klpod221-ui` from Git in your `Cargo.toml`:
 
 ```toml
 [dependencies]
-klpod221-ui = { git = "https://github.com/klpod221/klpod221-ui", tag = "v0.2.0" }
+klpod221-ui = { git = "https://github.com/klpod221/klpod221-ui", tag = "v0.2.1" }
 
 # Or enable all optional components:
-# klpod221-ui = { git = "https://github.com/klpod221/klpod221-ui", tag = "v0.2.0", features = ["full"] }
+# klpod221-ui = { git = "https://github.com/klpod221/klpod221-ui", tag = "v0.2.1", features = ["full"] }
 ```
 
 Register the global `Theme` at app startup (and update it dynamically whenever the user toggles mode or accent):
