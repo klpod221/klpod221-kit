@@ -3,6 +3,7 @@
 
 pub mod badge;
 pub mod button;
+pub mod card;
 #[cfg(feature = "code-editor")]
 pub mod code_editor;
 #[cfg(feature = "color-picker")]
@@ -13,16 +14,22 @@ pub mod drawer;
 pub mod env_var_editor;
 pub mod form;
 pub mod icon;
+pub mod kbd;
+pub mod list_row;
 #[cfg(feature = "markdown")]
 pub mod markdown;
 pub mod modal;
+pub mod progress;
+pub mod resize_handle;
 pub mod select;
 pub mod size;
+pub mod tabs;
 pub mod text_input;
 pub mod toast;
 
 pub use badge::Badge;
 pub use button::Button;
+pub use card::{divider, vertical_divider, Card, SectionHeader, SettingRow};
 #[cfg(feature = "code-editor")]
 pub use code_editor::CodeEditor;
 #[cfg(feature = "color-picker")]
@@ -39,10 +46,15 @@ pub use form::{
     toggle_switch, AlertKind,
 };
 pub use icon::icon;
+pub use kbd::Kbd;
+pub use list_row::ListRow;
 #[cfg(feature = "markdown")]
 pub use markdown::{parse_inline_markdown, render_markdown, InlineSpan};
 pub use modal::Modal;
+pub use progress::{ProgressBar, ProgressTone};
+pub use resize_handle::{ResizeAxis, ResizeHandle};
 pub use select::{select_field, select_field_sized, SelectOption};
 pub use size::ControlSize;
+pub use tabs::{TabItem, TabVariant, Tabs};
 pub use text_input::{TextInput, TextInputAction};
 pub use toast::{render_toast_stack, ToastKind, ToastMessage};

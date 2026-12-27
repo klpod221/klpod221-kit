@@ -13,7 +13,8 @@ use gpui::{
 };
 use klpod221_ui::theme::{ui_tokens, Theme};
 use klpod221_ui::ui::{
-    alert_box, checkbox, toggle_switch, AlertKind, Badge, Button, ControlSize, TextInput,
+    alert_box, checkbox, divider, toggle_switch, AlertKind, Badge, Button, Card, ControlSize, Kbd,
+    ListRow, ProgressBar, SectionHeader, SettingRow, TabItem, Tabs, TextInput,
 };
 
 const ACCENTS: &[(&str, u32)] = &[
@@ -32,6 +33,9 @@ struct Showcase {
     input_lg: Entity<TextInput>,
     checked: bool,
     toggled: bool,
+    active_tab: usize,
+    active_nav: usize,
+    selected_row: usize,
 }
 
 impl Showcase {
@@ -47,6 +51,9 @@ impl Showcase {
             input_lg,
             checked: true,
             toggled: true,
+            active_tab: 0,
+            active_nav: 0,
+            selected_row: 0,
         }
     }
 
@@ -260,6 +267,172 @@ impl Render for Showcase {
                 "All controls share the exact same ControlSize tokens and react immediately to Theme::with_accent() and Dark/Light mode.",
             ));
 
+        let ent_tab = cx.entity().clone();
+        let ent_nav = cx.entity().clone();
+        let ent_row = cx.entity().clone();
+        let ent_set_toggle = cx.entity().clone();
+
+        let tabs_demo = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                Tabs::underline()
+                    .items(["Overview", "Activity", "Settings"].into_iter().enumerate().map(|(i, label)| {
+                        let ent = ent_tab.clone();
+                        TabItem::new(format!("utab-{i}"), label)
+                            .active(self.active_tab == i)
+                            .on_click(move |_, cx| {
+                                ent.update(cx, |this, cx| {
+                                    this.active_tab = i;
+                                    cx.notify();
+                                });
+                            })
+                    })),
+            )
+            .child(
+                Tabs::pill()
+                    .items(["Databases", "Devices", "Logs"].into_iter().enumerate().map(|(i, label)| {
+                        let ent = ent_tab.clone();
+                        let mut item = TabItem::new(format!("ptab-{i}"), label)
+                            .active(self.active_tab == i)
+                            .on_click(move |_, cx| {
+                                ent.update(cx, |this, cx| {
+                                    this.active_tab = i;
+                                    cx.notify();
+                                });
+                            });
+                        if i == 2 {
+                            item = item.badge("3");
+                        }
+                        item
+                    }))
+                    .trailing(Button::new("tab-refresh", "Refresh").sm().icon("refresh-cw")),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_4()
+                    .child(
+                        Tabs::vertical()
+                            .width(px(190.0))
+                            .item(
+                                TabItem::new("vtab-0", "General")
+                                    .icon("settings")
+                                    .active(self.active_nav == 0)
+                                    .on_click({
+                                        let ent = ent_nav.clone();
+                                        move |_, cx| {
+                                            ent.update(cx, |this, cx| {
+                                                this.active_nav = 0;
+                                                cx.notify();
+                                            });
+                                        }
+                                    }),
+                            )
+                            .item(
+                                TabItem::new("vtab-1", "Sync")
+                                    .icon("cloud")
+                                    .dot_success(true)
+                                    .active(self.active_nav == 1)
+                                    .on_click({
+                                        let ent = ent_nav.clone();
+                                        move |_, cx| {
+                                            ent.update(cx, |this, cx| {
+                                                this.active_nav = 1;
+                                                cx.notify();
+                                            });
+                                        }
+                                    }),
+                            )
+                            .divider()
+                            .item(
+                                TabItem::new("vtab-2", "Updates")
+                                    .icon("download")
+                                    .badge("1")
+                                    .active(self.active_nav == 2)
+                                    .on_click(move |_, cx| {
+                                        ent_nav.update(cx, |this, cx| {
+                                            this.active_nav = 2;
+                                            cx.notify();
+                                        });
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .child(
+                                SectionHeader::new("General Settings")
+                                    .icon("settings")
+                                    .description("Reusable Card, SectionHeader, SettingRow & divider."),
+                            )
+                            .child(
+                                Card::new()
+                                    .child(
+                                        SettingRow::new("Keep Running in Background")
+                                            .description("Keep background services alive in the system tray.")
+                                            .control(toggle_switch(
+                                                "card-tgl-demo",
+                                                self.toggled,
+                                                move |_, cx| {
+                                                    ent_set_toggle.update(cx, |this, cx| {
+                                                        this.toggled = !this.toggled;
+                                                        cx.notify();
+                                                    });
+                                                },
+                                            )),
+                                    )
+                                    .child(divider(cx))
+                                    .child(
+                                        SettingRow::new("Check for Updates")
+                                            .description("Latest version v0.2.0 is up to date.")
+                                            .control(Button::new("card-upd", "Check").sm()),
+                                    ),
+                            ),
+                    ),
+            );
+
+        let progress_demo = div()
+            .flex()
+            .flex_col()
+            .gap_2p5()
+            .child(ProgressBar::new(0.65).size(ControlSize::Sm))
+            .child(ProgressBar::new(0.92).success().size(ControlSize::Md))
+            .child(ProgressBar::new(0.50).warning().size(ControlSize::Md))
+            .child(ProgressBar::new(0.28).danger().size(ControlSize::Lg));
+
+        let list_and_kbd_demo = div()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .children(
+                [
+                    ("Open Command Palette", "Ctrl+Shift+P"),
+                    ("Toggle Sidebar", "Ctrl+B"),
+                    ("New Tab", "Ctrl+T"),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(idx, (label, shortcut))| {
+                    let ent = ent_row.clone();
+                    ListRow::new(format!("demo-row-{idx}"))
+                        .selected(self.selected_row == idx)
+                        .leading(div().text_xs().text_color(c.text_primary).child(label))
+                        .trailing(Kbd::new(shortcut))
+                        .on_click(move |_, cx| {
+                            ent.update(cx, |this, cx| {
+                                this.selected_row = idx;
+                                cx.notify();
+                            });
+                        })
+                }),
+            );
+
         let mut root = div()
             .id("showcase-root")
             .size_full()
@@ -275,6 +448,11 @@ impl Render for Showcase {
             .gap_4()
             .child(header)
             .child(Self::section_card(
+                "Tabs (Underline, Pill, Vertical) & Settings Card",
+                &theme,
+                tabs_demo,
+            ))
+            .child(Self::section_card(
                 "Buttons — Variants",
                 &theme,
                 button_variants,
@@ -288,6 +466,16 @@ impl Render for Showcase {
                 "Aligned Input + Button Rows",
                 &theme,
                 aligned_rows,
+            ))
+            .child(Self::section_card(
+                "ProgressBar",
+                &theme,
+                progress_demo,
+            ))
+            .child(Self::section_card(
+                "ListRow & Kbd",
+                &theme,
+                list_and_kbd_demo,
             ))
             .child(Self::section_card(
                 "Badges, Form Controls & Alert",
