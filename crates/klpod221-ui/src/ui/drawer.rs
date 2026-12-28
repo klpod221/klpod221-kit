@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Bùi Thanh Xuân (klpod221)
 // SPDX-License-Identifier: MIT
 
-use crate::theme::ui_tokens::*;
+use crate::theme::Theme;
 use crate::ui::icon::icon;
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -77,7 +77,9 @@ impl Drawer {
 }
 
 impl gpui::RenderOnce for Drawer {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = Theme::active(cx).colors;
+        let surface_hover = c.surface_hover;
         let on_close_bg = self.on_close.clone();
         let on_close_btn = self.on_close;
 
@@ -87,12 +89,12 @@ impl gpui::RenderOnce for Drawer {
             .occlude()
             .flex()
             .flex_col()
-            .bg(rgb(BG_SECONDARY))
+            .bg(c.bg_secondary)
             .when(self.position == DrawerPosition::Left, |el| {
-                el.border_r_1().border_color(rgb(BORDER_GRAY_800))
+                el.border_r_1().border_color(c.border_subtle)
             })
             .when(self.position == DrawerPosition::Right, |el| {
-                el.border_l_1().border_color(rgb(BORDER_GRAY_800))
+                el.border_l_1().border_color(c.border_subtle)
             })
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -106,9 +108,9 @@ impl gpui::RenderOnce for Drawer {
                     .gap_2p5()
                     .px_4()
                     .py_3()
-                    .bg(rgb(BG_PRIMARY))
+                    .bg(c.bg_primary)
                     .border_b_1()
-                    .border_color(rgb(BORDER_GRAY_800))
+                    .border_color(c.border_subtle)
                     .child(
                         div()
                             .flex()
@@ -124,15 +126,15 @@ impl gpui::RenderOnce for Drawer {
                                             div()
                                                 .p_1p5()
                                                 .rounded_md()
-                                                .bg(rgba(BLUE_500_20))
-                                                .child(icon(name, 14.0, rgb(BLUE_400))),
+                                                .bg(c.accent_bg)
+                                                .child(icon(name, 14.0, c.accent)),
                                         )
                                     })
                                     .child(
                                         div()
                                             .text_sm()
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(TEXT_PRIMARY))
+                                            .text_color(c.text_primary)
                                             .child(self.title),
                                     ),
                             )
@@ -142,8 +144,8 @@ impl gpui::RenderOnce for Drawer {
                                     .p_1()
                                     .rounded_md()
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(rgb(SURFACE_HOVER)))
-                                    .child(icon("x", 15.0, rgb(TEXT_MUTED)))
+                                    .hover(move |s| s.bg(surface_hover))
+                                    .child(icon("x", 15.0, c.text_muted))
                                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                         if let Some(cb) = &on_close_btn {
                                             cb(window, cx);
@@ -167,9 +169,9 @@ impl gpui::RenderOnce for Drawer {
                     div()
                         .px_4()
                         .py_3()
-                        .bg(rgb(BG_PRIMARY))
+                        .bg(c.bg_primary)
                         .border_t_1()
-                        .border_color(rgb(BORDER_GRAY_800))
+                        .border_color(c.border_subtle)
                         .child(footer),
                 )
             });
@@ -182,7 +184,7 @@ impl gpui::RenderOnce for Drawer {
             .when(self.position == DrawerPosition::Right, |el| {
                 el.justify_end()
             })
-            .bg(rgba(0x00000080))
+            .bg(gpui::rgba(0x00000080))
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 if let Some(cb) = &on_close_bg {
                     cb(window, cx);

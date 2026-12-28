@@ -83,11 +83,10 @@ fn extract_component(block: &str, component_key: &str) -> Option<u8> {
     let val_str = if let Some(inner) = rest.strip_prefix("<real>") {
         let end = inner.find("</real>")?;
         &inner[..end]
-    } else if let Some(inner) = rest.strip_prefix("<integer>") {
+    } else {
+        let inner = rest.strip_prefix("<integer>")?;
         let end = inner.find("</integer>")?;
         &inner[..end]
-    } else {
-        return None;
     };
     let v = val_str.trim().parse::<f64>().ok()?;
     Some((v.clamp(0.0, 1.0) * 255.0).round() as u8)

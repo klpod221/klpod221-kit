@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Bùi Thanh Xuân (klpod221)
 // SPDX-License-Identifier: MIT
 
-use crate::theme::ui_tokens::*;
+use crate::theme::Theme;
 use crate::ui::icon::icon;
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -11,6 +11,8 @@ use gpui::{
 use std::sync::Arc;
 
 /// Reusable `RenderOnce` modal.
+type CloseHandler = Arc<dyn Fn(&mut Window, &mut App) + 'static>;
+
 #[derive(IntoElement)]
 pub struct Modal {
     title: String,
@@ -20,7 +22,7 @@ pub struct Modal {
     fixed_height: bool,
     body: AnyElement,
     footer: Option<AnyElement>,
-    on_close: Option<Arc<dyn Fn(&mut Window, &mut App) + 'static>>,
+    on_close: Option<CloseHandler>,
 }
 
 impl Modal {
@@ -64,7 +66,9 @@ impl Modal {
 }
 
 impl gpui::RenderOnce for Modal {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = Theme::active(cx).colors;
+        let ghost_hover = c.ghost_hover;
         let on_close_bg = self.on_close.clone();
         let on_close_btn = self.on_close;
 
@@ -75,7 +79,7 @@ impl gpui::RenderOnce for Modal {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(0x00000080))
+            .bg(gpui::rgba(0x00000080))
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 if let Some(cb) = &on_close_bg {
                     cb(window, cx);
@@ -97,9 +101,9 @@ impl gpui::RenderOnce for Modal {
                     .occlude()
                     .flex()
                     .flex_col()
-                    .bg(rgb(BG_TERTIARY))
+                    .bg(c.bg_tertiary)
                     .border_1()
-                    .border_color(rgb(BORDER_GRAY_700))
+                    .border_color(c.border_strong)
                     .rounded_lg()
                     .shadow_lg()
                     .overflow_hidden()
@@ -119,7 +123,7 @@ impl gpui::RenderOnce for Modal {
                             .px_4()
                             .py_3p5()
                             .border_b_1()
-                            .border_color(rgb(BORDER_GRAY_700))
+                            .border_color(c.border_strong)
                             .child(
                                 div()
                                     .flex()
@@ -130,15 +134,15 @@ impl gpui::RenderOnce for Modal {
                                             div()
                                                 .p_2()
                                                 .rounded_lg()
-                                                .bg(rgb(ZINC_800))
-                                                .child(icon(name, 18.0, rgb(ZINC_200))),
+                                                .bg(c.bg_secondary)
+                                                .child(icon(name, 18.0, c.text_secondary)),
                                         )
                                     })
                                     .child(
                                         div()
                                             .text_base()
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(TEXT_PRIMARY))
+                                            .text_color(c.text_primary)
                                             .child(self.title),
                                     ),
                             )
@@ -147,12 +151,13 @@ impl gpui::RenderOnce for Modal {
                                     .p_1p5()
                                     .rounded_lg()
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(rgba(GHOST_HOVER)))
-                                    .child(icon("x", 15.0, rgb(TEXT_MUTED)))
+                                    .hover(move |s| s.bg(ghost_hover))
+                                    .child(icon("x", 15.0, c.text_muted))
                                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                         if let Some(cb) = &on_close_btn {
                                             cb(window, cx);
                                         }
+                                        cx.stop_propagation();
                                     }),
                             ),
                     )
@@ -180,8 +185,8 @@ impl gpui::RenderOnce for Modal {
                                 .px_4()
                                 .py_3()
                                 .border_t_1()
-                                .border_color(rgb(BORDER_GRAY_700))
-                                .bg(rgb(BG_SECONDARY))
+                                .border_color(c.border_strong)
+                                .bg(c.bg_secondary)
                                 .child(f),
                         )
                     }),

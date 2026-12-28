@@ -36,8 +36,8 @@ pub use code_editor::CodeEditor;
 #[cfg(feature = "color-picker")]
 pub use color_picker::{parse_hex_color, ColorPicker};
 pub use context_menu::{
-    context_menu_store, render_context_menu_overlay, ContextMenuItem, ContextMenuStore,
-    ContextMenuStoreHandle,
+    context_menu_store, render_context_menu_overlay, try_context_menu_store, ContextMenuItem,
+    ContextMenuStore, ContextMenuStoreHandle,
 };
 pub use drawer::{Drawer, DrawerPosition};
 #[cfg(feature = "env-var-editor")]

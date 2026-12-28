@@ -3,13 +3,14 @@
 
 use crate::theme::Theme;
 use crate::ui::button::Button;
+use crate::ui::context_menu::{try_context_menu_store, ContextMenuItem};
 use crate::ui::icon::icon;
 use crate::ui::size::ControlSize;
 use crate::ui::text_input::{TextInput, TextInputAction};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    div, px, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Render, SharedString, Styled, Window,
+    div, px, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Render, SharedString, Styled, Window,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -273,6 +274,29 @@ impl KeyValueTable {
             cb(window, cx);
         }
     }
+
+    pub fn duplicate_row(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pos) = self.rows.iter().position(|r| r.id == id) else {
+            return;
+        };
+        let entry = {
+            let r = &self.rows[pos];
+            KeyValueEntry {
+                enabled: r.enabled,
+                key: r.key.read(cx).value().to_string(),
+                value: r.value.read(cx).value().to_string(),
+                description: r.description.read(cx).value().to_string(),
+            }
+        };
+        let new_row = self.create_row(entry, cx);
+        self.rows.insert(pos + 1, new_row);
+        self.ensure_trailing_empty(cx);
+        let cb = self.on_change.clone();
+        cx.notify();
+        if let Some(cb) = cb {
+            cb(window, cx);
+        }
+    }
 }
 
 impl Render for KeyValueTable {
@@ -319,6 +343,10 @@ impl Render for KeyValueTable {
                 let is_last = idx + 1 == row_count;
                 let row_ent_toggle = cx.entity().clone();
                 let row_ent_del = cx.entity().clone();
+                let row_ent_ctx = cx.entity().clone();
+                let key_text = row.key.read(cx).value().to_string();
+                let val_text = row.value.read(cx).value().to_string();
+                let secret_values = self.secret_values;
 
                 let check_box = div()
                     .id(SharedString::from(format!("kv-chk-{id}")))
@@ -344,6 +372,7 @@ impl Render for KeyValueTable {
                     });
 
                 div()
+                    .id(SharedString::from(format!("kv-row-{id}")))
                     .w_full()
                     .flex()
                     .items_center()
@@ -352,6 +381,53 @@ impl Render for KeyValueTable {
                     .py_1()
                     .bg(c.bg_secondary)
                     .when(!is_last, |el| el.border_b_1().border_color(c.border_subtle))
+                    .on_mouse_down(MouseButton::Right, move |ev, _window, cx| {
+                        let Some(store) = try_context_menu_store(cx) else {
+                            return;
+                        };
+                        cx.stop_propagation();
+                        let mut items = Vec::new();
+                        if !key_text.is_empty() {
+                            let k = key_text.clone();
+                            items.push(
+                                ContextMenuItem::new("kv-copy-key", "Copy Key", move |_, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(k.clone()));
+                                })
+                                .icon("copy"),
+                            );
+                        }
+                        if !val_text.is_empty() && !secret_values {
+                            let v = val_text.clone();
+                            items.push(
+                                ContextMenuItem::new("kv-copy-val", "Copy Value", move |_, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(v.clone()));
+                                })
+                                .icon("copy"),
+                            );
+                        }
+                        let ent_dup = row_ent_ctx.clone();
+                        let mut dup_item =
+                            ContextMenuItem::new("kv-dup", "Duplicate Row", move |window, cx| {
+                                ent_dup.update(cx, |this, cx| this.duplicate_row(id, window, cx));
+                            })
+                            .icon("copy-plus");
+                        if !items.is_empty() {
+                            dup_item = dup_item.divider_before();
+                        }
+                        items.push(dup_item);
+                        let ent_del_ctx = row_ent_ctx.clone();
+                        items.push(
+                            ContextMenuItem::new("kv-del", "Delete Row", move |window, cx| {
+                                ent_del_ctx
+                                    .update(cx, |this, cx| this.remove_row(id, window, cx));
+                            })
+                            .icon("trash-2")
+                            .danger(true)
+                            .divider_before(),
+                        );
+                        let pos = ev.position;
+                        store.update(cx, |m, cx| m.show(pos, items, cx));
+                    })
                     .child(div().w(px(20.0)).flex_shrink_0().flex().justify_center().child(check_box))
                     .child(div().flex_1().min_w_0().child(row.key.clone()))
                     .child(div().flex_1().min_w_0().child(row.value.clone()))

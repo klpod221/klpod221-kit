@@ -60,7 +60,7 @@ fn slice_chars(s: &str, start_col: usize, end_col: usize) -> &str {
 }
 
 impl CodeBuffer {
-    pub fn from_str(text: &str) -> Self {
+    pub fn from_text(text: &str) -> Self {
         let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut lines: Vec<String> = normalized.split('\n').map(ToOwned::to_owned).collect();
         if lines.is_empty() {
@@ -79,7 +79,7 @@ impl CodeBuffer {
     }
 
     pub fn reset(&mut self, text: &str) {
-        *self = Self::from_str(text);
+        *self = Self::from_text(text);
     }
 
     pub fn text(&self) -> String {
@@ -405,9 +405,7 @@ impl CodeBuffer {
             let mut out = Vec::new();
             let first = &self.lines[start.line];
             out.push(slice_chars(first, start.col, char_len(first)).to_string());
-            for l in (start.line + 1)..end.line {
-                out.push(self.lines[l].clone());
-            }
+            out.extend(self.lines[(start.line + 1)..end.line].iter().cloned());
             let last = &self.lines[end.line];
             out.push(slice_chars(last, 0, end.col).to_string());
             Some(out.join("\n"))
@@ -563,7 +561,7 @@ mod tests {
 
     #[test]
     fn insert_newline_preserves_indent_and_backspace_merges_lines() {
-        let mut buf = CodeBuffer::from_str("    let x = 1;");
+        let mut buf = CodeBuffer::from_text("    let x = 1;");
         assert!(!buf.is_dirty());
         buf.set_cursor(TextPos::new(0, 14), false);
         buf.insert_newline();
@@ -578,7 +576,7 @@ mod tests {
 
     #[test]
     fn undo_redo_and_selection_deletion_work() {
-        let mut buf = CodeBuffer::from_str("hello world");
+        let mut buf = CodeBuffer::from_text("hello world");
         buf.set_cursor(TextPos::new(0, 6), false);
         buf.set_cursor(TextPos::new(0, 11), true);
         assert_eq!(buf.selected_text().as_deref(), Some("world"));
@@ -593,7 +591,7 @@ mod tests {
 
     #[test]
     fn find_and_replace_all_handles_multiple_matches() {
-        let mut buf = CodeBuffer::from_str("foo bar foo\nFOO baz");
+        let mut buf = CodeBuffer::from_text("foo bar foo\nFOO baz");
         let matches = buf.find_matches("foo", false);
         assert_eq!(matches, vec![(0, 0, 3), (0, 8, 11), (1, 0, 3)]);
 
@@ -604,7 +602,7 @@ mod tests {
 
     #[test]
     fn is_dirty_tracks_revision_across_branching_undo_and_multiline_replace() {
-        let mut buf = CodeBuffer::from_str("abc");
+        let mut buf = CodeBuffer::from_text("abc");
         buf.insert_text("1");
         buf.mark_saved();
         assert!(!buf.is_dirty());

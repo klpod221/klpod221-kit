@@ -17,13 +17,15 @@ pub enum ResizeAxis {
     Vertical,
 }
 
+type MouseDownHandler = Arc<dyn Fn(&MouseDownEvent, &mut Window, &mut App) + 'static>;
+
 /// Reusable 5px resize hit target with a centered 1px themed hairline and hover/active highlight.
 #[derive(IntoElement)]
 pub struct ResizeHandle {
     id: ElementId,
     axis: ResizeAxis,
     active: bool,
-    on_mouse_down: Option<Arc<dyn Fn(&MouseDownEvent, &mut Window, &mut App) + 'static>>,
+    on_mouse_down: Option<MouseDownHandler>,
 }
 
 impl ResizeHandle {

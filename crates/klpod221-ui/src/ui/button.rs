@@ -18,6 +18,8 @@ pub enum ButtonVariant {
     Ghost,
 }
 
+type ClickHandler = Arc<dyn Fn(&mut Window, &mut App) + 'static>;
+
 /// Reusable stateless `RenderOnce` button.
 #[derive(IntoElement)]
 pub struct Button {
@@ -27,7 +29,7 @@ pub struct Button {
     variant: ButtonVariant,
     size: ControlSize,
     active: bool,
-    on_click: Option<Arc<dyn Fn(&mut Window, &mut App) + 'static>>,
+    on_click: Option<ClickHandler>,
 }
 
 impl Button {
@@ -222,6 +224,7 @@ impl gpui::RenderOnce for Button {
         if let Some(cb) = self.on_click {
             el = el.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 cb(window, cx);
+                cx.stop_propagation();
             });
         }
         el

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::theme::Theme;
+use crate::ui::context_menu::{try_context_menu_store, ContextMenuItem};
 use crate::ui::icon::icon;
 use crate::ui::size::ControlSize;
 use gpui::prelude::FluentBuilder;
@@ -39,8 +40,13 @@ pub struct TextInput {
     left_icon: Option<&'static str>,
     marked_text: Option<String>,
     bounds_ref: Arc<Mutex<Option<Bounds<Pixels>>>>,
-    on_event: Option<Arc<dyn Fn(TextInputAction, &mut Window, &mut App) + Send + Sync>>,
+    last_layout: Option<gpui::ShapedLine>,
+    last_rendered: String,
+    is_dragging: bool,
+    on_event: Option<EventHandler>,
 }
+
+type EventHandler = Arc<dyn Fn(TextInputAction, &mut Window, &mut App) + Send + Sync>;
 
 impl TextInput {
     pub fn new(placeholder: impl Into<String>, cx: &mut Context<Self>) -> Self {
@@ -56,6 +62,9 @@ impl TextInput {
             left_icon: None,
             marked_text: None,
             bounds_ref: Arc::new(Mutex::new(None)),
+            last_layout: None,
+            last_rendered: String::new(),
+            is_dragging: false,
             on_event: None,
         }
     }
@@ -134,6 +143,27 @@ impl TextInput {
         self.value.chars().count()
     }
 
+    fn char_pos_from_x(&self, x: Pixels) -> usize {
+        let Some(bounds) = *self.bounds_ref.lock() else {
+            return self.char_len();
+        };
+        let Some(layout) = &self.last_layout else {
+            return 0;
+        };
+        let rel_x = (x - bounds.origin.x).max(px(0.0));
+        let byte_idx = layout
+            .closest_index_for_x(rel_x)
+            .min(self.last_rendered.len());
+        let mut safe_byte = byte_idx;
+        while safe_byte > 0 && !self.last_rendered.is_char_boundary(safe_byte) {
+            safe_byte -= 1;
+        }
+        self.last_rendered[..safe_byte]
+            .chars()
+            .count()
+            .min(self.char_len())
+    }
+
     fn byte_idx(&self, char_pos: usize) -> usize {
         self.value
             .char_indices()
@@ -151,6 +181,36 @@ impl TextInput {
         } else {
             Some((self.cursor, anchor))
         }
+    }
+
+    fn word_bounds_at(&self, pos: usize) -> (usize, usize) {
+        let chars: Vec<char> = self.value.chars().collect();
+        let len = chars.len();
+        if len == 0 {
+            return (0, 0);
+        }
+        let is_word = |c: char| c.is_alphanumeric() || c == '_';
+        let idx = pos.min(len.saturating_sub(1));
+        if !is_word(chars[idx]) {
+            let mut start = idx;
+            let mut end = idx + 1;
+            while start > 0 && !is_word(chars[start - 1]) {
+                start -= 1;
+            }
+            while end < len && !is_word(chars[end]) {
+                end += 1;
+            }
+            return (start, end);
+        }
+        let mut start = idx;
+        let mut end = idx + 1;
+        while start > 0 && is_word(chars[start - 1]) {
+            start -= 1;
+        }
+        while end < len && is_word(chars[end]) {
+            end += 1;
+        }
+        (start, end)
     }
 
     fn selected_text(&self) -> Option<String> {
@@ -515,8 +575,11 @@ impl Drop for TextInput {
     }
 }
 
-fn slice_chars(s: &str, start: usize, end: usize) -> String {
-    s.chars().skip(start).take(end.saturating_sub(start)).collect()
+fn char_to_byte(s: &str, char_pos: usize) -> usize {
+    s.char_indices()
+        .nth(char_pos)
+        .map(|(i, _)| i)
+        .unwrap_or(s.len())
 }
 
 impl Render for TextInput {
@@ -537,6 +600,10 @@ impl Render for TextInput {
             self.value.clone()
         };
 
+        let ctrl_size = self.size;
+        let icon_size = ctrl_size.icon_size_px();
+        let font_size = px(ctrl_size.font_size_px());
+
         let is_empty = rendered_str.is_empty();
         let selection = self.selection_range();
 
@@ -550,61 +617,61 @@ impl Render for TextInput {
         let text_muted = c.text_muted;
         let bg_input = c.bg_input;
         let sel_bg = c.accent_bg;
+        let caret_color = c.accent;
+
+        let shaped = if !is_empty {
+            let run = gpui::TextRun {
+                len: rendered_str.len(),
+                font: window.text_style().font(),
+                color: text_primary.into(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            Some(window.text_system().shape_line(
+                gpui::SharedString::from(rendered_str.clone()),
+                font_size,
+                &[run],
+                None,
+            ))
+        } else {
+            None
+        };
+
+        let total_chars = rendered_str.chars().count();
+        let cur_char = self.cursor.min(total_chars);
+        let caret_x = shaped
+            .as_ref()
+            .map(|l| l.x_for_index(char_to_byte(&rendered_str, cur_char)))
+            .unwrap_or(px(0.0));
+
+        let sel_rect = selection.and_then(|(s0, s1)| {
+            let l = shaped.as_ref()?;
+            let x0 = l.x_for_index(char_to_byte(&rendered_str, s0.min(total_chars)));
+            let x1 = l.x_for_index(char_to_byte(&rendered_str, s1.min(total_chars)));
+            Some((x0, (x1 - x0).max(px(0.0))))
+        });
+
+        self.last_layout = shaped;
+        self.last_rendered = rendered_str.clone();
 
         let text_display = if is_empty {
             div()
                 .whitespace_nowrap()
                 .text_color(text_muted)
-                .child(if is_focused {
-                    format!("|{}", self.placeholder)
-                } else {
-                    self.placeholder.clone()
-                })
-                .into_any_element()
-        } else if let Some((s0, s1)) = selection {
-            let total = rendered_str.chars().count();
-            let before = slice_chars(&rendered_str, 0, s0);
-            let selected = slice_chars(&rendered_str, s0, s1);
-            let after = slice_chars(&rendered_str, s1, total);
-            div()
-                .flex()
-                .items_center()
-                .whitespace_nowrap()
-                .text_color(text_primary)
-                .when(!before.is_empty(), |el| el.child(before))
-                .child(
-                    div()
-                        .bg(sel_bg)
-                        .rounded_xs()
-                        .text_color(text_primary)
-                        .child(selected),
-                )
-                .when(!after.is_empty(), |el| el.child(after))
+                .child(self.placeholder.clone())
                 .into_any_element()
         } else {
-            let cur = self.cursor.min(rendered_str.chars().count());
-            let shown = if is_focused {
-                let total = rendered_str.chars().count();
-                format!(
-                    "{}|{}",
-                    slice_chars(&rendered_str, 0, cur),
-                    slice_chars(&rendered_str, cur, total)
-                )
-            } else {
-                rendered_str
-            };
             div()
                 .whitespace_nowrap()
                 .text_color(text_primary)
-                .child(shown)
+                .child(rendered_str)
                 .into_any_element()
         };
 
-        let ctrl_size = self.size;
-        let icon_size = ctrl_size.icon_size_px();
-
         div()
             .w_full()
+            .cursor_text()
             .when(!self.allow_newlines, |el| {
                 el.h(px(ctrl_size.height_px()))
                     .line_height(px(ctrl_size.line_height_px()))
@@ -614,7 +681,7 @@ impl Render for TextInput {
             })
             .px(px(ctrl_size.padding_x_px()))
             .rounded(px(ctrl_size.radius_px()))
-            .text_size(px(ctrl_size.font_size_px()))
+            .text_size(font_size)
             .bg(bg_input)
             .border_1()
             .border_color(border_color)
@@ -634,14 +701,154 @@ impl Render for TextInput {
                 MouseButton::Left,
                 cx.listener(|this, ev: &gpui::MouseDownEvent, window, cx| {
                     window.focus(&this.focus_handle, cx);
-                    if ev.click_count >= 2 && !this.value.is_empty() {
+                    cx.stop_propagation();
+                    if ev.click_count >= 3 && !this.value.is_empty() {
                         this.anchor = Some(0);
                         this.cursor = this.char_len();
+                        this.is_dragging = false;
+                    } else if ev.click_count == 2 && !this.value.is_empty() {
+                        if this.is_password {
+                            this.anchor = Some(0);
+                            this.cursor = this.char_len();
+                        } else {
+                            let pos = this.char_pos_from_x(ev.position.x);
+                            let (start, end) = this.word_bounds_at(pos);
+                            this.anchor = Some(start);
+                            this.cursor = end;
+                        }
+                        this.is_dragging = false;
                     } else {
-                        this.anchor = None;
-                        this.cursor = this.char_len();
+                        let pos = this.char_pos_from_x(ev.position.x);
+                        if ev.modifiers.shift {
+                            if this.anchor.is_none() {
+                                this.anchor = Some(this.cursor);
+                            }
+                            this.cursor = pos;
+                            this.is_dragging = false;
+                        } else {
+                            this.anchor = Some(pos);
+                            this.cursor = pos;
+                            this.is_dragging = true;
+                        }
                     }
                     cx.notify();
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, ev: &gpui::MouseDownEvent, window, cx| {
+                    window.focus(&this.focus_handle, cx);
+                    cx.stop_propagation();
+                    let Some(store) = try_context_menu_store(cx) else {
+                        return;
+                    };
+                    let has_sel = this.selection_range().is_some();
+                    let is_password = this.is_password;
+                    let has_value = !this.value.is_empty();
+                    let ent = cx.entity().clone();
+                    let mut items = Vec::new();
+
+                    if !is_password && has_sel {
+                        let ent_cut = ent.clone();
+                        items.push(
+                            ContextMenuItem::new("ti-cut", "Cut", move |window, cx| {
+                                ent_cut.update(cx, |ti, cx| {
+                                    if let Some(sel) = ti.selected_text() {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(sel));
+                                    }
+                                    if ti.delete_selection() {
+                                        ti.emit(TextInputAction::Changed, window, cx);
+                                        cx.notify();
+                                    }
+                                });
+                            })
+                            .shortcut("Ctrl+X"),
+                        );
+                        let ent_copy = ent.clone();
+                        items.push(
+                            ContextMenuItem::new("ti-copy", "Copy", move |_, cx| {
+                                ent_copy.update(cx, |ti, cx| {
+                                    if let Some(sel) = ti.selected_text() {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(sel));
+                                    }
+                                });
+                            })
+                            .icon("copy")
+                            .shortcut("Ctrl+C"),
+                        );
+                    }
+
+                    let ent_paste = ent.clone();
+                    items.push(
+                        ContextMenuItem::new("ti-paste", "Paste", move |window, cx| {
+                            if let Some(raw) = cx.read_from_clipboard().and_then(|i| i.text()) {
+                                ent_paste.update(cx, |ti, cx| {
+                                    let text = if ti.allow_newlines {
+                                        raw
+                                    } else {
+                                        raw.replace(['\r', '\n'], " ")
+                                    };
+                                    if !text.is_empty() {
+                                        ti.insert_text(&text);
+                                        ti.emit(TextInputAction::Changed, window, cx);
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        })
+                        .shortcut("Ctrl+V"),
+                    );
+
+                    if has_value {
+                        let ent_all = ent;
+                        items.push(
+                            ContextMenuItem::new("ti-select-all", "Select All", move |_, cx| {
+                                ent_all.update(cx, |ti, cx| {
+                                    ti.anchor = Some(0);
+                                    ti.cursor = ti.char_len();
+                                    cx.notify();
+                                });
+                            })
+                            .shortcut("Ctrl+A")
+                            .divider_before(),
+                        );
+                    }
+
+                    let pos = ev.position;
+                    store.update(cx, |m, cx| m.show(pos, items, cx));
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _window, cx| {
+                if this.is_dragging {
+                    let pos = this.char_pos_from_x(ev.position.x);
+                    if pos != this.cursor {
+                        this.cursor = pos;
+                        cx.notify();
+                    }
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &gpui::MouseUpEvent, _window, cx| {
+                    if this.is_dragging {
+                        this.is_dragging = false;
+                        if this.anchor == Some(this.cursor) {
+                            this.anchor = None;
+                        }
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &gpui::MouseUpEvent, _window, cx| {
+                    if this.is_dragging {
+                        this.is_dragging = false;
+                        if this.anchor == Some(this.cursor) {
+                            this.anchor = None;
+                        }
+                        cx.notify();
+                    }
                 }),
             )
             .when_some(self.left_icon, |el, name| {
@@ -653,6 +860,31 @@ impl Render for TextInput {
                     .min_w_0()
                     .relative()
                     .overflow_hidden()
+                    .when_some(sel_rect, |el, (x0, w)| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top(px(2.0))
+                                .bottom(px(2.0))
+                                .left(x0)
+                                .w(w)
+                                .rounded_xs()
+                                .bg(sel_bg),
+                        )
+                    })
+                    .child(text_display)
+                    .when(is_focused && selection.is_none(), |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top(px(3.0))
+                                .bottom(px(3.0))
+                                .left(caret_x)
+                                .w(px(1.5))
+                                .rounded_full()
+                                .bg(caret_color),
+                        )
+                    })
                     .child(
                         gpui::canvas(
                             |_, _, _| {},
@@ -665,10 +897,9 @@ impl Render for TextInput {
                                 );
                             },
                         )
-                        .h(px(0.0))
-                        .w_full(),
-                    )
-                    .child(text_display),
+                        .absolute()
+                        .inset_0(),
+                    ),
             )
     }
 }

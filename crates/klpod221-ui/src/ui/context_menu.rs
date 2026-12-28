@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Bùi Thanh Xuân (klpod221)
 // SPDX-License-Identifier: MIT
 
-use crate::theme::ui_tokens::*;
+use crate::theme::Theme;
 use crate::ui::icon::icon;
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -99,9 +99,15 @@ pub fn context_menu_store(cx: &App) -> Entity<ContextMenuStore> {
     cx.global::<ContextMenuStoreHandle>().0.clone()
 }
 
+pub fn try_context_menu_store(cx: &App) -> Option<Entity<ContextMenuStore>> {
+    cx.try_global::<ContextMenuStoreHandle>()
+        .map(|h| h.0.clone())
+}
+
 pub fn render_context_menu_overlay(window: &Window, cx: &App) -> Option<impl IntoElement> {
-    let store = context_menu_store(cx);
+    let store = try_context_menu_store(cx)?;
     let state = store.read(cx).active.clone()?;
+    let c = Theme::active(cx).colors;
     let viewport = window.viewport_size();
     let max_item_w = state
         .items
@@ -119,31 +125,48 @@ pub fn render_context_menu_overlay(window: &Window, cx: &App) -> Option<impl Int
         .fold(210.0_f32, f32::max)
         .clamp(210.0, 360.0);
     let menu_w = px(max_item_w);
-    let est_h = px((state.items.len() as f32) * 30.0 + 16.0);
+    let dividers = state.items.iter().filter(|i| i.divider_before).count() as f32;
+    let est_h = px((state.items.len() as f32) * 30.0 + dividers * 9.0 + 16.0);
 
     let left = state
         .position
         .x
-        .min((viewport.width - menu_w - px(8.0)).max(px(8.0)));
+        .min((viewport.width - menu_w - px(8.0)).max(px(8.0)))
+        .max(px(8.0));
     let top = state
         .position
         .y
-        .min((viewport.height - est_h - px(8.0)).max(px(8.0)));
+        .min((viewport.height - est_h - px(8.0)).max(px(8.0)))
+        .max(px(8.0));
 
     let store_bg = store.clone();
+    let store_right = store.clone();
+    let store_mid = store.clone();
+    let store_scroll = store.clone();
+    let danger_color = c.btn_danger_text;
+    let danger_hover_bg = c.btn_danger_bg;
+    let hover_bg = c.surface_hover;
     Some(
         div()
             .id("context-menu-backdrop")
             .absolute()
             .inset_0()
+            .occlude()
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                 store_bg.update(cx, |m, cx| m.close(cx));
+                cx.stop_propagation();
             })
-            .on_mouse_down(MouseButton::Right, {
-                let s = store.clone();
-                move |_, _, cx| {
-                    s.update(cx, |m, cx| m.close(cx));
-                }
+            .on_mouse_down(MouseButton::Right, move |_, _, cx| {
+                store_right.update(cx, |m, cx| m.close(cx));
+                cx.stop_propagation();
+            })
+            .on_mouse_down(MouseButton::Middle, move |_, _, cx| {
+                store_mid.update(cx, |m, cx| m.close(cx));
+                cx.stop_propagation();
+            })
+            .on_scroll(move |_, _, cx| {
+                store_scroll.update(cx, |m, cx| m.close(cx));
+                cx.stop_propagation();
             })
             .child(
                 div()
@@ -153,31 +176,39 @@ pub fn render_context_menu_overlay(window: &Window, cx: &App) -> Option<impl Int
                     .top(top)
                     .w(menu_w)
                     .py_1()
-                    .bg(rgb(BG_TERTIARY))
+                    .bg(c.bg_tertiary)
                     .border_1()
-                    .border_color(rgb(BORDER_GRAY_700))
+                    .border_color(c.border_strong)
                     .rounded_md()
                     .shadow_lg()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
+                    .on_scroll(|_, _, cx| cx.stop_propagation())
                     .children(state.items.into_iter().map(|item| {
                         let store_item = store.clone();
                         let on_click = item.on_click.clone();
                         let text_col = if item.danger {
-                            rgb(ROSE_TEXT)
+                            danger_color
                         } else {
-                            rgb(TEXT_SECONDARY)
+                            c.text_secondary
                         };
                         let icon_col = if item.danger {
-                            rgb(ROSE_TEXT)
+                            danger_color
                         } else {
-                            rgb(TEXT_MUTED)
+                            c.text_muted
+                        };
+                        let item_hover_bg = if item.danger {
+                            danger_hover_bg
+                        } else {
+                            hover_bg
                         };
 
                         div()
                             .flex()
                             .flex_col()
                             .when(item.divider_before, |el| {
-                                el.child(div().h(px(1.0)).my_1().bg(rgb(BORDER_GRAY_800)))
+                                el.child(div().h(px(1.0)).my_1().bg(c.border_subtle))
                             })
                             .child(
                                 div()
@@ -191,13 +222,7 @@ pub fn render_context_menu_overlay(window: &Window, cx: &App) -> Option<impl Int
                                     .justify_between()
                                     .gap_2()
                                     .cursor_pointer()
-                                    .hover(|s| {
-                                        s.bg(if item.danger {
-                                            rgba(0xef444422)
-                                        } else {
-                                            rgb(SURFACE_HOVER)
-                                        })
-                                    })
+                                    .hover(move |s| s.bg(item_hover_bg))
                                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                         store_item.update(cx, |m, cx| m.close(cx));
                                         on_click(window, cx);
@@ -231,7 +256,7 @@ pub fn render_context_menu_overlay(window: &Window, cx: &App) -> Option<impl Int
                                             div()
                                                 .flex_shrink_0()
                                                 .text_xs()
-                                                .text_color(rgb(TEXT_DIM))
+                                                .text_color(c.text_dim)
                                                 .whitespace_nowrap()
                                                 .child(sc),
                                         )

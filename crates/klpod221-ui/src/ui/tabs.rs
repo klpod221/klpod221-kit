@@ -7,7 +7,7 @@ use crate::ui::size::ControlSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     div, px, AnyElement, App, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Rgba, Styled, Window,
+    ParentElement, Pixels, Point, Rgba, Styled, Window,
 };
 use std::sync::Arc;
 
@@ -18,6 +18,9 @@ pub enum TabVariant {
     Vertical,
 }
 
+type ClickHandler = Arc<dyn Fn(&mut Window, &mut App) + 'static>;
+type MousePointHandler = Arc<dyn Fn(Point<Pixels>, &mut Window, &mut App) + 'static>;
+
 /// A single tab or sidebar navigation item for [`Tabs`].
 pub struct TabItem {
     id: ElementId,
@@ -26,7 +29,9 @@ pub struct TabItem {
     badge: Option<String>,
     dot: Option<Rgba>,
     active: bool,
-    on_click: Option<Arc<dyn Fn(&mut Window, &mut App) + 'static>>,
+    on_click: Option<ClickHandler>,
+    on_right_click: Option<MousePointHandler>,
+    on_middle_click: Option<ClickHandler>,
 }
 
 impl TabItem {
@@ -39,6 +44,8 @@ impl TabItem {
             dot: None,
             active: false,
             on_click: None,
+            on_right_click: None,
+            on_middle_click: None,
         }
     }
 
@@ -69,6 +76,19 @@ impl TabItem {
 
     pub fn on_click(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Arc::new(handler));
+        self
+    }
+
+    pub fn on_right_click(
+        mut self,
+        handler: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_right_click = Some(Arc::new(handler));
+        self
+    }
+
+    pub fn on_middle_click(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_middle_click = Some(Arc::new(handler));
         self
     }
 }
@@ -268,7 +288,26 @@ impl gpui::RenderOnce for Tabs {
                             if let Some(cb) = on_click {
                                 row = row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                     cb(window, cx);
+                                    cx.stop_propagation();
                                 });
+                            }
+                            if let Some(rc) = item.on_right_click {
+                                row = row.on_mouse_down(
+                                    MouseButton::Right,
+                                    move |ev, window, cx| {
+                                        rc(ev.position, window, cx);
+                                        cx.stop_propagation();
+                                    },
+                                );
+                            }
+                            if let Some(mc) = item.on_middle_click {
+                                row = row.on_mouse_down(
+                                    MouseButton::Middle,
+                                    move |_, window, cx| {
+                                        mc(window, cx);
+                                        cx.stop_propagation();
+                                    },
+                                );
                             }
                             container = container.child(row);
                         }
@@ -332,7 +371,26 @@ impl gpui::RenderOnce for Tabs {
                             if let Some(cb) = on_click {
                                 btn = btn.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                     cb(window, cx);
+                                    cx.stop_propagation();
                                 });
+                            }
+                            if let Some(rc) = item.on_right_click {
+                                btn = btn.on_mouse_down(
+                                    MouseButton::Right,
+                                    move |ev, window, cx| {
+                                        rc(ev.position, window, cx);
+                                        cx.stop_propagation();
+                                    },
+                                );
+                            }
+                            if let Some(mc) = item.on_middle_click {
+                                btn = btn.on_mouse_down(
+                                    MouseButton::Middle,
+                                    move |_, window, cx| {
+                                        mc(window, cx);
+                                        cx.stop_propagation();
+                                    },
+                                );
                             }
                             list = list.child(btn);
                         }
@@ -396,7 +454,26 @@ impl gpui::RenderOnce for Tabs {
                             if let Some(cb) = on_click {
                                 btn = btn.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                     cb(window, cx);
+                                    cx.stop_propagation();
                                 });
+                            }
+                            if let Some(rc) = item.on_right_click {
+                                btn = btn.on_mouse_down(
+                                    MouseButton::Right,
+                                    move |ev, window, cx| {
+                                        rc(ev.position, window, cx);
+                                        cx.stop_propagation();
+                                    },
+                                );
+                            }
+                            if let Some(mc) = item.on_middle_click {
+                                btn = btn.on_mouse_down(
+                                    MouseButton::Middle,
+                                    move |_, window, cx| {
+                                        mc(window, cx);
+                                        cx.stop_propagation();
+                                    },
+                                );
                             }
                             list = list.child(btn);
                         }

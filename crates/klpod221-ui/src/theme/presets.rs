@@ -58,8 +58,10 @@ macro_rules! theme {
     };
 }
 
+pub type BuiltinThemeEntry = (&'static str, fn() -> TerminalTheme);
+
 /// All 28 built-in terminal themes.
-pub const BUILTIN_THEMES: &[(&str, fn() -> TerminalTheme)] = &[
+pub const BUILTIN_THEMES: &[BuiltinThemeEntry] = &[
     ("Default", || theme!(bg: "#171717", fg: "#d4d4d4")),
     ("Arc Dark", || theme!(
         bg: "#2f343f", fg: "#d3dae3", cursor: "#d3dae3",
