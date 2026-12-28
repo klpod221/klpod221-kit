@@ -6,18 +6,67 @@
 //! Run with:
 //! `cargo run --example showcase`
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
-    div, px, size, App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, TaskExt, Window, WindowBounds,
-    WindowOptions,
+    div, px, size, App, AppContext, AssetSource, Bounds, ClipboardItem, Context, Entity,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, TaskExt, Window, WindowBounds, WindowOptions,
 };
-use klpod221_ui::UiKitAssets;
 use klpod221_ui::theme::Theme;
 use klpod221_ui::ui::{
-    alert_box, checkbox, divider, toggle_switch, AlertKind, Badge, Button, Card, ControlSize, Kbd,
-    KeyValueEntry, KeyValueTable, ListRow, ProgressBar, SectionHeader, SettingRow, TabItem, Tabs,
-    TextInput,
+    alert_box, checkbox, compare_cells, divider, empty_state, icon, render_context_menu_overlay,
+    row_matches_filter, select_field_sized, toggle_switch, AlertKind, Badge, Button, Card,
+    ContextMenuStore, ContextMenuStoreHandle, ControlSize, DataCell, DataColumn, DataTable,
+    DataTableAction, Kbd, KeyValueEntry, KeyValueTable, ListRow, ProgressBar, SectionHeader,
+    SelectOption, SettingRow, StatusBar, StatusBarItem, TabItem, Tabs, TableQuery, TextInput,
+    TreeNode,
 };
+use klpod221_ui::UiKitAssets;
+
+const VIRTUAL_DB_TOTAL: usize = 10_000;
+
+fn virtual_db_row(i: usize) -> Vec<DataCell> {
+    let roles = ["admin", "editor", "viewer", "maintainer"];
+    let role = roles[i % roles.len()];
+    let latency = if i.is_multiple_of(7) {
+        DataCell::Null
+    } else {
+        DataCell::from(((i * 37) % 420 + 8).to_string())
+    };
+    let last_login = if i.is_multiple_of(5) {
+        DataCell::Null
+    } else {
+        DataCell::from(format!("2026-12-{:02} {:02}:15", (i % 28) + 1, i % 24))
+    };
+    vec![
+        DataCell::from(i.to_string()),
+        DataCell::from(format!("user{i}@klpod221.com")),
+        DataCell::from(role),
+        latency,
+        last_login,
+    ]
+}
+
+fn query_virtual_db(q: &TableQuery) -> (Vec<Vec<DataCell>>, usize) {
+    let needle = q.filter.to_ascii_lowercase();
+    let mut rows: Vec<Vec<DataCell>> = (1..=VIRTUAL_DB_TOTAL)
+        .map(virtual_db_row)
+        .filter(|r| row_matches_filter(r, &needle))
+        .collect();
+    if let Some(sort) = q.sort {
+        rows.sort_by(|a, b| {
+            let ca = a.get(sort.column).unwrap_or(&DataCell::Null);
+            let cb = b.get(sort.column).unwrap_or(&DataCell::Null);
+            compare_cells(ca, cb, sort.direction)
+        });
+    }
+    let total = rows.len();
+    let start = (q.page.saturating_sub(1))
+        .saturating_mul(q.page_size)
+        .min(total);
+    let end = start.saturating_add(q.page_size).min(total);
+    (rows[start..end].to_vec(), total)
+}
 
 const ACCENTS: &[(&str, u32)] = &[
     ("Cyan", 0x0284c7),
@@ -33,19 +82,49 @@ struct Showcase {
     input_sm: Entity<TextInput>,
     input_md: Entity<TextInput>,
     input_lg: Entity<TextInput>,
+    icon_filter: Entity<TextInput>,
+    icon_names: Vec<String>,
+    copied_icon: Option<String>,
+    select_value: String,
     checked: bool,
     toggled: bool,
     active_tab: usize,
     active_nav: usize,
     selected_row: usize,
     kv_table: Entity<KeyValueTable>,
+    data_table: Entity<DataTable>,
+    tree_expanded: bool,
+    tree_selected: String,
 }
 
 impl Showcase {
     fn new(cx: &mut Context<Self>) -> Self {
+        let ctx_menu = cx.new(|_| ContextMenuStore::default());
+        cx.set_global(ContextMenuStoreHandle(ctx_menu.clone()));
+        cx.observe(&ctx_menu, |_, _, cx| cx.notify()).detach();
+
         let input_sm = cx.new(|cx| TextInput::new("Search (Sm)...", cx).sm());
         let input_md = cx.new(|cx| TextInput::new("Hostname or URL (Md)...", cx).md());
         let input_lg = cx.new(|cx| TextInput::new("Project name (Lg)...", cx).lg());
+        let icon_filter = cx.new(|cx| {
+            TextInput::new("Filter icons...", cx)
+                .sm()
+                .with_left_icon("search")
+        });
+        cx.observe(&icon_filter, |_, _, cx| cx.notify()).detach();
+
+        let mut icon_names: Vec<String> = UiKitAssets
+            .list("icons/")
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|p| {
+                p.strip_prefix("icons/")
+                    .and_then(|s| s.strip_suffix(".svg"))
+                    .map(str::to_string)
+            })
+            .collect();
+        icon_names.sort();
+
         let kv_table = cx.new(|cx| {
             KeyValueTable::new(
                 vec![
@@ -55,18 +134,60 @@ impl Showcase {
                 cx,
             )
         });
+        let (initial_rows, initial_total) = query_virtual_db(&TableQuery {
+            filter: String::new(),
+            sort: None,
+            page: 1,
+            page_size: 25,
+        });
+        let data_table = cx.new(|cx| {
+            let dt_ent = cx.entity().clone();
+            let mut dt = DataTable::new(
+                vec![
+                    DataColumn::new("id", "id").width(72.0).align_right(),
+                    DataColumn::new("email", "email").width(210.0),
+                    DataColumn::new("role", "role").width(120.0),
+                    DataColumn::new("latency_ms", "latency_ms")
+                        .width(110.0)
+                        .align_right(),
+                    DataColumn::new("last_login", "last_login").width(170.0),
+                ],
+                Vec::new(),
+                cx,
+            )
+            .table_name("users")
+            .lazy_mode(true)
+            .page_size(25)
+            .editable(true)
+            .height(px(320.0))
+            .with_on_action(move |action, _, cx| {
+                if let DataTableAction::QueryChanged(q) = action {
+                    let (rows, total) = query_virtual_db(&q);
+                    dt_ent.update(cx, |this, cx| this.set_page_data(rows, total, cx));
+                }
+            });
+            dt.set_page_data(initial_rows, initial_total, cx);
+            dt
+        });
         Self {
             is_light: false,
             accent_hex: ACCENTS[0].1,
             input_sm,
             input_md,
             input_lg,
+            icon_filter,
+            icon_names,
+            copied_icon: None,
+            select_value: "https".to_string(),
             checked: true,
             toggled: true,
             active_tab: 0,
             active_nav: 0,
             selected_row: 0,
             kv_table,
+            data_table,
+            tree_expanded: true,
+            tree_selected: "users".to_string(),
         }
     }
 
@@ -102,7 +223,7 @@ impl Showcase {
 }
 
 impl Render for Showcase {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::active(cx);
         let c = &theme.colors;
         let entity_mode = cx.entity().clone();
@@ -445,15 +566,176 @@ impl Render for Showcase {
                 }),
             );
 
+        let ent_select = cx.entity().clone();
+        let select_and_empty_demo = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .w(px(260.0))
+                    .child(select_field_sized(
+                        "showcase-protocol-select",
+                        vec![
+                            SelectOption::new("https", "HTTPS"),
+                            SelectOption::new("http", "HTTP"),
+                            SelectOption::new("ws", "WebSocket"),
+                            SelectOption::new("mcp", "MCP"),
+                        ],
+                        Some(self.select_value.clone()),
+                        "Select protocol...",
+                        Some("globe"),
+                        ControlSize::Sm,
+                        move |val, _, cx| {
+                            ent_select.update(cx, |this, cx| {
+                                this.select_value = val;
+                                cx.notify();
+                            });
+                        },
+                    )),
+            )
+            .child(divider(cx))
+            .child(empty_state(
+                "database",
+                "No items yet",
+                "Empty state preview — adapts automatically to Dark/Light mode.",
+                None,
+            ));
+
+        let filter_q = self.icon_filter.read(cx).value().trim().to_ascii_lowercase();
+        let total_icons = self.icon_names.len();
+        let filtered_icons: Vec<String> = self
+            .icon_names
+            .iter()
+            .filter(|name| filter_q.is_empty() || name.to_ascii_lowercase().contains(&filter_q))
+            .cloned()
+            .collect();
+        let shown_icons = filtered_icons.len();
+        let copied_icon = self.copied_icon.clone();
+        let ent_icon = cx.entity().clone();
+        let hover_bg = c.surface_hover;
+
+        let icons_gallery = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(div().w(px(240.0)).child(self.icon_filter.clone()))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(c.text_muted)
+                            .child(format!("{shown_icons}/{total_icons} icons (click to copy)")),
+                    )
+                    .when_some(copied_icon, |el, name| {
+                        el.child(Badge::new(format!("Copied: {name}")).xs().success())
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .children(filtered_icons.into_iter().map(|name| {
+                        let name_copy = name.clone();
+                        let ent_c = ent_icon.clone();
+                        div()
+                            .id(SharedString::from(format!("icon-tile-{name}")))
+                            .w(px(116.0))
+                            .px_2()
+                            .py_2()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(c.border_subtle)
+                            .bg(c.bg_primary)
+                            .hover(move |s| s.bg(hover_bg))
+                            .cursor_pointer()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_1p5()
+                            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(name_copy.clone()));
+                                let copied = name_copy.clone();
+                                ent_c.update(cx, |this, cx| {
+                                    this.copied_icon = Some(copied);
+                                    cx.notify();
+                                });
+                            })
+                            .child(icon(&name, 16.0, c.text_primary))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .truncate()
+                                    .text_center()
+                                    .text_xs()
+                                    .text_color(c.text_muted)
+                                    .child(name),
+                            )
+                    })),
+            );
+
+        let data_table_demo = div().flex().flex_col().child(self.data_table.clone());
+
+        let tree_expanded = self.tree_expanded;
+        let tree_selected = self.tree_selected.clone();
+        let ent_tree_tog = cx.entity().clone();
+        let mut tree_demo = div().flex().flex_col().gap_0p5().child(
+            TreeNode::new("tree-db", "prod-postgres")
+                .depth(0)
+                .icon("database")
+                .expandable(true)
+                .expanded(tree_expanded)
+                .badge("pg17")
+                .on_toggle(move |_, cx| {
+                    ent_tree_tog.update(cx, |this, cx| {
+                        this.tree_expanded = !this.tree_expanded;
+                        cx.notify();
+                    });
+                }),
+        );
+        if tree_expanded {
+            tree_demo = tree_demo
+                .child(
+                    TreeNode::new("tree-schema", "public")
+                        .depth(1)
+                        .icon("folder-open")
+                        .expandable(true)
+                        .expanded(true),
+                )
+                .children(["users", "orders", "sessions"].into_iter().map(|tbl| {
+                    let tbl_id = tbl.to_string();
+                    let is_sel = tree_selected == tbl;
+                    let ent_sel = cx.entity().clone();
+                    TreeNode::new(SharedString::from(format!("tree-tbl-{tbl}")), tbl)
+                        .depth(2)
+                        .icon("layers")
+                        .selected(is_sel)
+                        .on_click(move |_, cx| {
+                            let sel = tbl_id.clone();
+                            ent_sel.update(cx, |this, cx| {
+                                this.tree_selected = sel;
+                                cx.notify();
+                            });
+                        })
+                }));
+        }
+
         let mut root = div()
             .id("showcase-root")
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .overflow_y_scroll()
             .bg(c.bg_primary);
         if let Some(ui_font) = theme.ui_font_family() {
             root = root.font_family(ui_font.clone());
         }
-        root
+        let body = root
             .p_6()
             .flex()
             .flex_col()
@@ -499,6 +781,45 @@ impl Render for Showcase {
                 &theme,
                 badges_and_forms,
             ))
+            .child(Self::section_card(
+                "DataTable & Pagination (right-click row to copy TSV/JSON)",
+                &theme,
+                data_table_demo,
+            ))
+            .child(Self::section_card(
+                "TreeView (DB Schema / Mail Folders)",
+                &theme,
+                tree_demo,
+            ))
+            .child(Self::section_card(
+                "Select & EmptyState",
+                &theme,
+                select_and_empty_demo,
+            ))
+            .child(Self::section_card(
+                "Bundled Icons (UiKitAssets)",
+                &theme,
+                icons_gallery,
+            ));
+
+        let status_bar = StatusBar::new()
+            .left(
+                StatusBarItem::new("Connected")
+                    .dot(gpui::rgb(0x10b981))
+                    .accent(),
+            )
+            .left(StatusBarItem::new("klpod221-kit v0.4.0").icon("layers"))
+            .right(StatusBarItem::new("10,000 rows (lazy)").icon("database"))
+            .right(StatusBarItem::new(if self.is_light { "Light" } else { "Dark" }));
+
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(body)
+            .child(status_bar)
+            .children(render_context_menu_overlay(window, cx))
     }
 }
 

@@ -1,11 +1,12 @@
 // Copyright (C) 2026 Bùi Thanh Xuân (klpod221)
 // SPDX-License-Identifier: MIT
 
-use crate::theme::ui_tokens::*;
+use crate::theme::Theme;
 use crate::ui::icon::icon;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    div, px, App, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled, Window,
+    div, px, rgb, App, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled,
+    Window,
 };
 use std::sync::Arc;
 
@@ -53,7 +54,9 @@ impl ColorPicker {
 }
 
 impl gpui::RenderOnce for ColorPicker {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = Theme::active(cx).colors;
+        let text_secondary = c.text_secondary;
         div()
             .flex()
             .flex_wrap()
@@ -61,7 +64,7 @@ impl gpui::RenderOnce for ColorPicker {
             .gap_2()
             .children(PRESET_COLORS.iter().enumerate().map(|(idx, &hex)| {
                 let is_selected = self.selected.eq_ignore_ascii_case(hex);
-                let color_val = parse_hex_color(hex).unwrap_or(ACCENT_BLUE);
+                let color_val = parse_hex_color(hex).unwrap_or(0x3b82f6);
                 let cb = self.on_select.clone();
                 let hex_owned = hex.to_string();
 
@@ -77,13 +80,13 @@ impl gpui::RenderOnce for ColorPicker {
                     .cursor_pointer()
                     .border_2()
                     .border_color(if is_selected {
-                        rgb(TEXT_PRIMARY)
+                        c.text_primary
                     } else {
-                        rgb(BORDER_GRAY_800)
+                        c.border_subtle
                     })
-                    .hover(|s| s.border_color(rgb(TEXT_SECONDARY)))
+                    .hover(move |s| s.border_color(text_secondary))
                     .when(is_selected, |el| {
-                        el.child(icon("check", 13.0, rgb(TEXT_PRIMARY)))
+                        el.child(icon("check", 13.0, rgb(0xffffff)))
                     })
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         cb(hex_owned.clone(), window, cx);

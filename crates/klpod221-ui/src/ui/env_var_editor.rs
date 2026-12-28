@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Bùi Thanh Xuân (klpod221)
 // SPDX-License-Identifier: MIT
 
-use crate::theme::ui_tokens::*;
+use crate::theme::Theme;
 use crate::ui::{icon, Button, TextInput};
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -93,6 +93,9 @@ impl EnvVarEditor {
 
 impl Render for EnvVarEditor {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = Theme::active(cx).colors;
+        let surface_hover = c.surface_hover;
+        let danger_bg = c.btn_danger_bg;
         let count = self.rows.len();
         let chevron = if self.expanded {
             "chevron-up"
@@ -105,8 +108,8 @@ impl Render for EnvVarEditor {
             .flex_col()
             .rounded_md()
             .border_1()
-            .border_color(rgb(BORDER_GRAY_800))
-            .bg(rgb(BG_SECONDARY))
+            .border_color(c.border_subtle)
+            .bg(c.bg_secondary)
             .child(
                 div()
                     .id("env-editor-toggle")
@@ -116,7 +119,7 @@ impl Render for EnvVarEditor {
                     .items_center()
                     .justify_between()
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgb(SURFACE_HOVER)))
+                    .hover(move |s| s.bg(surface_hover))
                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
                         this.expanded = !this.expanded;
                         cx.notify();
@@ -129,11 +132,11 @@ impl Render for EnvVarEditor {
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(rgb(TEXT_SECONDARY))
+                                    .text_color(c.text_secondary)
                                     .child(format!("Environment Variables ({count})")),
                             ),
                     )
-                    .child(icon(chevron, 14.0, rgb(TEXT_MUTED))),
+                    .child(icon(chevron, 14.0, c.text_muted)),
             )
             .when(self.expanded, |el| {
                 let entity_add = cx.entity().clone();
@@ -141,7 +144,7 @@ impl Render for EnvVarEditor {
                     div()
                         .p_3()
                         .border_t_1()
-                        .border_color(rgb(BORDER_GRAY_800))
+                        .border_color(c.border_subtle)
                         .flex()
                         .flex_col()
                         .gap_2()
@@ -160,8 +163,8 @@ impl Render for EnvVarEditor {
                                         .p_1p5()
                                         .rounded_md()
                                         .cursor_pointer()
-                                        .hover(|s| s.bg(rgba(0xef444422)))
-                                        .child(icon("trash-2", 14.0, rgb(ROSE_TEXT)))
+                                        .hover(move |s| s.bg(danger_bg))
+                                        .child(icon("trash-2", 14.0, c.btn_danger_text))
                                         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                             entity_del.update(cx, |this, cx| {
                                                 this.remove_row(row_id, cx);

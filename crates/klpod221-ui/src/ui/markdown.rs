@@ -1,11 +1,11 @@
 // Copyright (C) 2026 Bùi Thanh Xuân (klpod221)
 // SPDX-License-Identifier: MIT
 
-use crate::theme::ui_tokens::*;
+use crate::theme::{Theme, ThemeColors};
 use crate::ui::icon;
 use gpui::{
-    div, px, AnyElement, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Styled,
+    div, px, AnyElement, App, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Styled, Window,
 };
 use std::sync::Arc;
 
@@ -112,6 +112,7 @@ fn render_inline_spans(
     row_idx: usize,
     id_prefix: &'static str,
     on_open_url: &Arc<dyn Fn(&str) + Send + Sync>,
+    c: &ThemeColors,
 ) -> AnyElement {
     let mut row = div().flex().flex_wrap().items_center().gap_x_1().gap_y_0p5();
     for (idx, span) in spans.into_iter().enumerate() {
@@ -121,7 +122,7 @@ fn render_inline_spans(
                     row = row.child(
                         div()
                             .text_xs()
-                            .text_color(rgb(TEXT_SECONDARY))
+                            .text_color(c.text_secondary)
                             .child(word.trim_end().to_string()),
                     );
                 }
@@ -131,7 +132,7 @@ fn render_inline_spans(
                     div()
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(TEXT_PRIMARY))
+                        .text_color(c.text_primary)
                         .child(t),
                 );
             }
@@ -141,11 +142,11 @@ fn render_inline_spans(
                         .px_1p5()
                         .py_0p5()
                         .rounded_sm()
-                        .bg(rgb(BG_SECONDARY))
+                        .bg(c.bg_secondary)
                         .border_1()
-                        .border_color(rgb(BORDER_GRAY_800))
+                        .border_color(c.border_subtle)
                         .text_xs()
-                        .text_color(rgb(ACCENT_BLUE))
+                        .text_color(c.accent)
                         .child(t),
                 );
             }
@@ -159,18 +160,60 @@ fn render_inline_spans(
                         .gap_1()
                         .cursor_pointer()
                         .text_xs()
-                        .text_color(rgb(ACCENT_BLUE))
+                        .text_color(c.accent)
                         .hover(|s| s.underline())
                         .on_mouse_down(MouseButton::Left, move |_, _, _| {
                             cb(&url);
                         })
                         .child(label)
-                        .child(icon("external-link", 11.0, rgb(ACCENT_BLUE))),
+                        .child(icon("external-link", 11.0, c.accent)),
                 );
             }
         }
     }
     row.into_any_element()
+}
+
+type OpenUrlCallback = Arc<dyn Fn(&str) + Send + Sync>;
+
+#[derive(IntoElement)]
+enum MarkdownBlock {
+    Blank,
+    Heading(String),
+    Bullet(usize, Vec<InlineSpan>, &'static str, OpenUrlCallback),
+    Paragraph(usize, Vec<InlineSpan>, &'static str, OpenUrlCallback),
+}
+
+impl gpui::RenderOnce for MarkdownBlock {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = Theme::active(cx).colors;
+        match self {
+            Self::Blank => div().h(px(4.0)).into_any_element(),
+            Self::Heading(heading) => div()
+                .pt_1()
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(c.text_primary)
+                .child(heading)
+                .into_any_element(),
+            Self::Bullet(idx, spans, id_prefix, on_open_url) => div()
+                .flex()
+                .items_start()
+                .gap_2()
+                .pl_1()
+                .child(div().text_xs().text_color(c.accent).child("•"))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(render_inline_spans(spans, idx, id_prefix, &on_open_url, &c)),
+                )
+                .into_any_element(),
+            Self::Paragraph(idx, spans, id_prefix, on_open_url) => {
+                render_inline_spans(spans, idx, id_prefix, &on_open_url, &c)
+            }
+        }
+    }
 }
 
 /// Renders a Markdown string (headings, bullet lists, bold, inline code, links) into GPUI elements.
@@ -183,7 +226,7 @@ pub fn render_markdown(
     for (idx, raw_line) in markdown.lines().enumerate() {
         let line = raw_line.trim();
         if line.is_empty() {
-            elements.push(div().h(px(4.0)).into_any_element());
+            elements.push(MarkdownBlock::Blank.into_any_element());
             continue;
         }
 
@@ -192,40 +235,23 @@ pub fn render_markdown(
             .or_else(|| line.strip_prefix("## "))
             .or_else(|| line.strip_prefix("# "))
         {
-            elements.push(
-                div()
-                    .pt_1()
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(TEXT_PRIMARY))
-                    .child(heading.trim().to_string())
-                    .into_any_element(),
-            );
+            elements.push(MarkdownBlock::Heading(heading.trim().to_string()).into_any_element());
             continue;
         }
 
         if let Some(bullet) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
             let spans = parse_inline_markdown(bullet.trim());
             elements.push(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap_2()
-                    .pl_1()
-                    .child(div().text_xs().text_color(rgb(ACCENT_BLUE)).child("•"))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(render_inline_spans(spans, idx, id_prefix, &on_open_url)),
-                    )
+                MarkdownBlock::Bullet(idx, spans, id_prefix, on_open_url.clone())
                     .into_any_element(),
             );
             continue;
         }
 
         let spans = parse_inline_markdown(line);
-        elements.push(render_inline_spans(spans, idx, id_prefix, &on_open_url));
+        elements.push(
+            MarkdownBlock::Paragraph(idx, spans, id_prefix, on_open_url.clone()).into_any_element(),
+        );
     }
     elements
 }

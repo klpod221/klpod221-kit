@@ -1,7 +1,6 @@
 // Copyright (C) 2026 Bùi Thanh Xuân (klpod221)
 // SPDX-License-Identifier: MIT
 
-use crate::theme::ui_tokens::*;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,17 +87,34 @@ pub struct Token {
     pub kind: TokenKind,
 }
 
-pub fn token_color(kind: TokenKind) -> u32 {
-    match kind {
-        TokenKind::Plain => TEXT_PRIMARY,
-        TokenKind::Keyword => 0xc084fc,
-        TokenKind::String => SUCCESS_BRIGHT,
-        TokenKind::Comment => TEXT_DIM,
-        TokenKind::Number => AMBER_TEXT,
-        TokenKind::Type => BLUE_400,
-        TokenKind::Key => 0x38bdf8,
-        TokenKind::Punctuation => TEXT_MUTED,
+pub fn token_color_for_theme(kind: TokenKind, is_light: bool) -> u32 {
+    if is_light {
+        match kind {
+            TokenKind::Plain => 0x0f172a,
+            TokenKind::Keyword => 0x7c3aed,
+            TokenKind::String => 0x059669,
+            TokenKind::Comment => 0x64748b,
+            TokenKind::Number => 0xd97706,
+            TokenKind::Type => 0x2563eb,
+            TokenKind::Key => 0x0284c7,
+            TokenKind::Punctuation => 0x475569,
+        }
+    } else {
+        match kind {
+            TokenKind::Plain => 0xffffff,
+            TokenKind::Keyword => 0xc084fc,
+            TokenKind::String => 0x34d399,
+            TokenKind::Comment => 0x71717a,
+            TokenKind::Number => 0xfbbf24,
+            TokenKind::Type => 0x60a5fa,
+            TokenKind::Key => 0x38bdf8,
+            TokenKind::Punctuation => 0xa1a1aa,
+        }
     }
+}
+
+pub fn token_color(kind: TokenKind) -> u32 {
+    token_color_for_theme(kind, false)
 }
 
 fn is_keyword(word: &str, lang: Language) -> bool {

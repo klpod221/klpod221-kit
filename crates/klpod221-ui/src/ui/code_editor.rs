@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::Arc;
-use syntax::{token_color, tokenize_line, Language, Token};
+use syntax::{token_color_for_theme, tokenize_line, Language, Token};
 
 type SaveHandler = Arc<dyn Fn(&mut Window, &mut App) + Send + Sync>;
 
@@ -133,6 +133,15 @@ impl CodeEditor {
 
     pub fn reset_content(&mut self, content: &str, cx: &mut Context<Self>) {
         self.buffer.reset(content);
+        cx.notify();
+    }
+
+    pub fn scroll_to_line(&mut self, line: usize, cx: &mut Context<Self>) {
+        let last = self.buffer.lines().len().saturating_sub(1);
+        let target = line.min(last);
+        self.buffer.set_cursor(TextPos::new(target, 0), false);
+        self.scroll_handle
+            .scroll_to_item(target, ScrollStrategy::Center);
         cx.notify();
     }
 
@@ -509,6 +518,7 @@ impl CodeEditor {
         is_focused: bool,
         sel: Option<(TextPos, TextPos)>,
         c: &crate::theme::ui_theme::ThemeColors,
+        is_light: bool,
     ) -> AnyElement {
         let cursor = self.buffer.cursor();
         let is_cursor_line = cursor.line == line_idx;
@@ -606,7 +616,7 @@ impl CodeEditor {
             .whitespace_nowrap()
             .children(tokens.into_iter().map(|tok| {
                 div()
-                    .text_color(gpui::rgb(token_color(tok.kind)))
+                    .text_color(gpui::rgb(token_color_for_theme(tok.kind, is_light)))
                     .child(tok.text)
             }))
             .into_any_element()
@@ -909,7 +919,9 @@ impl Render for CodeEditor {
                             "code-editor-list",
                             total_lines,
                             cx.processor(move |this, range: Range<usize>, window, cx| {
-                                let c = Theme::active(cx).colors;
+                                let theme = Theme::active(cx);
+                                let c = theme.colors;
+                                let is_light = theme.is_light;
                                 let focused = this.focus_handle.is_focused(window);
                                 let sel = this.buffer.selection_range();
                                 let cursor = this.buffer.cursor();
@@ -952,7 +964,9 @@ impl Render for CodeEditor {
                                                     .child(format!("{}", idx + 1)),
                                             )
                                             .child(
-                                                this.render_line_content(idx, line, focused, sel, &c),
+                                                this.render_line_content(
+                                                    idx, line, focused, sel, &c, is_light,
+                                                ),
                                             )
                                             .on_mouse_down(
                                                 MouseButton::Left,
