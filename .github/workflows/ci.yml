@@ -13,16 +13,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify generated design tokens
+        run: node tokens/generate.mjs --check
+
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get install -y --no-install-recommends \
             libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev \
             libxkbcommon-x11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
             libxcb-xfixes0-dev pkg-config
-      - name: Check (core)
-        run: cargo check --no-default-features
-      - name: Check (all features)
-        run: cargo check --all-features
-      - name: Test (all features)
-        run: cargo test --all-features
+
+      - name: Verify klpod221-core has zero GPUI dependencies
+        run: |
+          if cargo tree -p klpod221-core | grep -qE "gpui"; then
+            echo "::error::klpod221-core must not depend on gpui"
+            exit 1
+          fi
+
+      - name: Check workspace (no default features)
+        run: cargo check --workspace --no-default-features
+
+      - name: Test workspace (all features)
+        run: cargo test --workspace --all-features
+
+      - name: Clippy workspace (all targets & features)
+        run: cargo clippy --workspace --all-targets --all-features

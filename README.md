@@ -1,181 +1,85 @@
 <div align="center">
-    <h1>klpod221-ui: Shared GPUI Design System & Component Kit</h1>
-    <p>A reusable, Pure Rust GPUI component library and dynamic theme system built to keep all of klpod221's desktop apps consistent in color, typography, sizing, and interaction.</p>
-    <img src="https://img.shields.io/github/last-commit/klpod221/klpod221-ui?style=for-the-badge&color=74c7ec&labelColor=111827" alt="Last Commit">
-    <img src="https://img.shields.io/github/stars/klpod221/klpod221-ui?style=for-the-badge&color=facc15&labelColor=111827" alt="GitHub Stars">
-    <img src="https://img.shields.io/github/repo-size/klpod221/klpod221-ui?style=for-the-badge&color=a78bfa&labelColor=111827" alt="Repo Size">
+    <h1>klpod221-kit: Shared Ecosystem Foundation</h1>
+    <p>Multi-crate workspace providing cross-platform design tokens (GPUI + Vue/Tauri), pure-Rust core utilities, bundled Lucide SVG icons, reusable GPUI components, and app shell helpers for the klpod221 desktop ecosystem.</p>
     <img src="https://img.shields.io/badge/License-MIT-34d399?style=for-the-badge&labelColor=111827" alt="License">
     <img src="https://img.shields.io/badge/GPUI-0.3-38bdf8?style=for-the-badge&labelColor=111827" alt="GPUI 0.3">
-    <br/>
-    <a href="https://github.com/sponsors/klpod221">
-        <img src="https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=for-the-badge&logo=github&labelColor=111827" alt="GitHub Sponsors">
-    </a>
-    <a href="https://www.buymeacoffee.com/klpod221">
-        <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black&labelColor=111827" alt="Buy Me a Coffee">
-    </a>
 </div>
 
-## 📝 Description
+## Workspace Layout
 
-**klpod221-ui** is the personal, shared UI kit created to power all of my **Pure Rust + GPUI** desktop applications. Born out of [Kerminal](https://github.com/klpod221/kerminal), it extracts the core design tokens, dynamic theming engine, and battle-tested controls into a standalone crate so every project in my ecosystem shares the same calm dark/light aesthetic, compact sizing scale, and native typography.
-
-It is open-sourced under the **MIT** license — feel free to use it, adapt it, or learn from it in your own GPUI projects.
-
-## 🚀 Table Of Content
-
-- [📝 Description](#-description)
-- [🚀 Table Of Content](#-table-of-content)
-- [✨ Features](#-features)
-  - [🎨 Dynamic Theme \& Native Typography](#-dynamic-theme--native-typography)
-  - [📐 Unified ControlSize Scale](#-unified-controlsize-scale)
-  - [🧩 Core Components](#-core-components)
-  - [🔌 Modular Cargo Features](#-modular-cargo-features)
-- [📦 Usage](#-usage)
-- [🎭 Interactive Showcase](#-interactive-showcase)
-- [🚀 Development](#-development)
-- [📝 License](#-license)
-- [👤 Author](#-author)
-- [🙏 Acknowledgments](#-acknowledgments)
-- [📮 Support](#-support)
-
-## ✨ Features
-
-### 🎨 Dynamic Theme & Native Typography
-- Runtime **`Theme` (`gpui::Global`)** supporting Dark / Light modes and system appearance resolution
-- Harmonious **`with_accent(hex)`** color derivation for tinted primary buttons, focus rings, borders, and badges
-- **Automatic OS UI font detection** (`Theme::resolve_system_ui_font`):
-  - macOS: `.SystemUIFont`
-  - Windows: `Segoe UI`
-  - Linux: reads KDE (`kdeglobals`), GTK 3/4 (`settings.ini`), GNOME (`gsettings`), `fc-match sans-serif`, and matches against installed fonts so GPUI emits zero missing-font warnings
-- Calm native dark palette: tinted accent primary, dark elevated secondary, and tinted destructive danger buttons
-
-### 📐 Unified ControlSize Scale
-
-Every interactive control (`Button`, `TextInput`, `Select`, `Badge`) shares the same Ant Design-inspired compact height scale so adjacent inputs and buttons always align cleanly:
-
-| Size | Height | Typical Use |
+| Path | Crate / Artifact | Purpose |
 | --- | --- | --- |
-| `ControlSize::Xs` | `22px` | Dense toolbars, table actions, badges |
-| `ControlSize::Sm` | `26px` | Compact sidebars, inline filters |
-| `ControlSize::Md` | `30px` | Default controls across forms & headers |
-| `ControlSize::Lg` | `36px` | Prominent dialogs, onboarding forms |
-| `ControlSize::Xl` | `42px` | Hero actions |
+| `tokens/` | `palette.json` + `generate.mjs` | Single Source of Truth generating Rust tokens (`generated_tokens.rs`) and CSS variables (`tokens/dist/klpod221-theme.css`) for Tauri + Vue apps |
+| `crates/klpod221-core` | `klpod221-core` | Pure-Rust utilities (**zero UI deps** — usable by both GPUI & Tauri): `AppPaths`, rotating `tracing` `logging`, and optional `updater` (`latest.json` + `semver`) |
+| `crates/klpod221-ui` | `klpod221-ui` | GPUI 0.3 component library, dynamic `Theme` (`gpui::Global`), `ControlSize` scale, **bundled 103 Lucide SVGs** (`UiKitAssets` + `CompositeAssetSource`) |
+| `crates/klpod221-gpui` | `klpod221-gpui` | GPUI app shell foundation: `TokioRuntime` bridge (`spawn_to_gpui`) and `apply_theme` controller |
 
-### 🧩 Core Components
-- **Navigation**: `Tabs` (`Underline`, `Pill`, `Vertical`) with `TabItem` (icon, badge, status dot, trailing slot)
-- **Actions & Inputs**: `Button` (Primary, Secondary, Active, Danger, Ghost), `TextInput`, `select_field` / `select_field_sized`, `checkbox`, `toggle_switch`, `confirm_delete_button`
-- **Layout & Lists**: `Card`, `SectionHeader`, `SettingRow`, `divider`, `vertical_divider`, `ListRow`, `KeyValueTable` (`KeyValueEntry`), `ResizeHandle` (`Horizontal`, `Vertical`)
-- **Feedback & Display**: `Badge`, `Kbd`, `ProgressBar` (`Accent`, `Success`, `Warning`, `Danger`), `chip`, `alert_box`, `empty_state`, `render_toast_stack`
-- **Overlays**: `Modal`, `Drawer`, `ContextMenu` (`context_menu_store`, `render_context_menu_overlay`), `form_field`, `field_label`
-- **Icons**: bundled Lucide SVG icon helper (`icon(...)`)
+## Quick Usage
 
-### 🔌 Modular Cargo Features
-
-Keep lightweight desktop apps minimal, or opt into `full`:
-
-| Feature | Description |
-| --- | --- |
-| `default` | Core UI controls, icons, layout helpers, `Theme`, `ControlSize` |
-| `code-editor` | Monospace `CodeEditor` control with syntax highlighting & undo/redo |
-| `markdown` | Lightweight inline markdown parser & renderer |
-| `color-picker` | Hex/RGB `ColorPicker` control |
-| `env-var-editor` | Key/value `EnvVarEditor` control |
-| `terminal-themes` | 28 built-in terminal palettes & iTerm2 `.itermcolors` import |
-| `full` | Enables all optional features above |
-
-## 📦 Usage
-
-Add `klpod221-ui` from Git in your `Cargo.toml`:
+### 1. GPUI Apps (`kerminal`, `kreq`, DB Client)
 
 ```toml
 [dependencies]
-klpod221-ui = { git = "https://github.com/klpod221/klpod221-ui", tag = "v0.2.1" }
-
-# Or enable all optional components:
-# klpod221-ui = { git = "https://github.com/klpod221/klpod221-ui", tag = "v0.2.1", features = ["full"] }
+klpod221-core = "0.3"
+klpod221-ui = { version = "0.3", features = ["full"] }
+klpod221-gpui = "0.3"
 ```
-
-Register the global `Theme` at app startup (and update it dynamically whenever the user toggles mode or accent):
 
 ```rust
-use klpod221_ui::theme::Theme;
-use klpod221_ui::ui::{Button, ControlSize};
+use klpod221_core::logging::{self, LogConfig};
+use klpod221_gpui::{apply_theme, TokioRuntime};
+use klpod221_ui::{CompositeAssetSource, UiKitAssets};
 
-cx.set_global(
-    Theme::dark()
-        .with_accent(0x0ea5e9)
-        .with_resolved_ui_font(cx),
-);
+let _log_guard = logging::init(&LogConfig::new(
+    "com.klpod221.kreq",
+    "kreq.log",
+    "warn,kreq=info,kreq_core=info,klpod221_ui=info",
+));
 
-let save_btn = Button::primary("save", "Save Changes")
-    .size(ControlSize::Md);
+let assets = CompositeAssetSource::new(MyAppAssets, UiKitAssets);
+gpui_platform::application().with_assets(assets).run(|cx| {
+    apply_theme(cx, false, 0x84cc16);
+});
 ```
 
-> **Tip for local co-development**: When tweaking `klpod221-ui` alongside an app, add a local override in `.cargo/config.toml` (gitignored):
->
-> ```toml
-> [patch."https://github.com/klpod221/klpod221-ui"]
-> klpod221-ui = { path = "../klpod221-ui" }
-> ```
+### 2. Tauri + Vue Apps (Mail Client)
 
-## 🎭 Interactive Showcase
+- Rust backend (`src-tauri/Cargo.toml`): depend on `klpod221-core = { version = "0.3", features = ["updater"] }` (zero GPUI dependency).
+- Vue frontend: import `tokens/dist/klpod221-theme.css` and toggle `[data-theme="light"]` / `[data-theme="dark"]` on `<html>`.
 
-Preview themes, accent switchers, `ControlSize` scale, aligned `TextInput + Button` rows, badges, and form controls in the standalone showcase app:
+## Design Tokens
 
 ```bash
-cargo run --example showcase
+# Regenerate Rust + CSS outputs after editing tokens/palette.json
+node tokens/generate.mjs
+
+# Verify outputs are up to date (used in CI)
+node tokens/generate.mjs --check
 ```
 
-## 🚀 Development
-
-### Prerequisites
-- **Rust** (latest stable, with `cargo`)
-- **System libraries** (Linux): Wayland/X11, `fontconfig`, `libxkbcommon`, and `libasound2` development headers
-
-### Common Commands
+## Development & Verification
 
 ```bash
-# Check core crate (no optional features)
-cargo check --no-default-features
-
-# Check and test all features
-cargo check --all-features
-cargo test --all-features
-
-# Run interactive showcase
-cargo run --example showcase
+node tokens/generate.mjs --check
+cargo check --workspace --no-default-features
+cargo test --workspace --all-features
+cargo clippy --workspace --all-targets --all-features
+cargo run -p klpod221-ui --example showcase
 ```
 
-## 📝 License
+## Publishing to crates.io
 
-- Library source code: **MIT** — see [LICENSE](LICENSE).
-- Bundled Lucide / Feather icon paths: **ISC / MIT** — see [LICENSE-LUCIDE](LICENSE-LUCIDE).
+Publish crates in dependency order:
 
-## 👤 Author
+```bash
+cargo publish -p klpod221-core
+cargo publish -p klpod221-ui
+cargo publish -p klpod221-gpui
+```
 
-**Bùi Thanh Xuân (klpod221)**
+> **Note:** Feature `terminal-themes` in `klpod221-ui` is kept temporarily for backwards compatibility with Kerminal and will move back into `kerminal-term` in Phase 2.
 
-- Website: [klpod221.com](https://klpod221.com)
-- GitHub: [@klpod221](https://github.com/klpod221)
-- Email: [klpod221@gmail.com](mailto:klpod221@gmail.com)
+## License
 
-## 🙏 Acknowledgments
-
-- **GPUI** — For the GPU-accelerated Rust UI framework
-- **Lucide** — For the crisp icon set
-- **Kerminal** — Where these components were originally forged
-
-## 📮 Support
-
-If you encounter any issues or have ideas:
-
-1. Check existing [Issues](https://github.com/klpod221/klpod221-ui/issues)
-2. Open a new issue with details or a minimal reproduction
-3. Contact via email: klpod221@gmail.com
-
----
-
-<div align="center">
-    <p>Made with ❤️ by klpod221</p>
-    <p>⭐ Star this repository if you find it helpful!</p>
-</div>
+- Source code: **MIT** — see [LICENSE](LICENSE).
+- Bundled Lucide icon paths: **ISC / MIT** — see [LICENSE-LUCIDE](LICENSE-LUCIDE).

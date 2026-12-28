@@ -1,0 +1,69 @@
+{
+  "meta": {
+    "name": "klpod221-kit",
+    "version": "0.3.0",
+    "description": "Shared design tokens for GPUI (Rust) and Tauri/Vue apps in the klpod221 ecosystem."
+  },
+  "dark": {
+    "bg_primary": "#0d0d0d",
+    "bg_secondary": "#171717",
+    "bg_tertiary": "#1a1a1a",
+    "bg_quaternary": "#0a0a0a",
+    "bg_input": "#141418",
+    "border_subtle": "#222226",
+    "border_strong": "#2c2c32",
+    "border_input": "#2c2c34",
+    "border_input_hover": "#3f3f4a",
+    "surface_hover": "#262626",
+    "text_primary": "#ffffff",
+    "text_secondary": "#d1d5db",
+    "text_muted": "#9ca3af",
+    "text_dim": "#6b7280",
+    "accent": "#74c7ec",
+    "success": "#34d399",
+    "warning": "#facc15",
+    "danger": "#fca5a5",
+    "danger_solid": "#ef4444"
+  },
+  "light": {
+    "bg_primary": "#f1f5f9",
+    "bg_secondary": "#ffffff",
+    "bg_tertiary": "#f8fafc",
+    "bg_quaternary": "#e2e8f0",
+    "bg_input": "#ffffff",
+    "border_subtle": "#e2e8f0",
+    "border_strong": "#cbd5e1",
+    "border_input": "#cbd5e1",
+    "border_input_hover": "#94a3b8",
+    "surface_hover": "#e2e8f0",
+    "text_primary": "#0f172a",
+    "text_secondary": "#334155",
+    "text_muted": "#64748b",
+    "text_dim": "#94a3b8",
+    "accent": "#0284c7",
+    "success": "#059669",
+    "warning": "#d97706",
+    "danger": "#b91c1c",
+    "danger_solid": "#ef4444"
+  },
+  "control_heights_px": {
+    "xs": 22,
+    "sm": 26,
+    "md": 30,
+    "lg": 36,
+    "xl": 42
+  },
+  "radius_px": {
+    "sm": 4,
+    "md": 6,
+    "lg": 8,
+    "xl": 12
+  },
+  "spacing_px": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 20
+  }
+}

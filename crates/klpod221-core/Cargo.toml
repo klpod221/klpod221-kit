@@ -1,0 +1,27 @@
+[package]
+name = "klpod221-core"
+description = "Pure-Rust ecosystem utilities (app paths, structured logging, GitHub release updater) with zero UI dependencies"
+keywords = ["logging", "updater", "paths", "desktop", "klpod221"]
+categories = ["os", "development-tools"]
+readme = "../../README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+updater = ["dep:reqwest", "dep:semver", "dep:serde", "dep:serde_json"]
+full = ["updater"]
+
+[dependencies]
+dirs.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+tracing-log.workspace = true
+reqwest = { workspace = true, optional = true }
+semver = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }

@@ -1,0 +1,39 @@
+[package]
+name = "klpod221-ui"
+description = "Reusable pure-Rust GPUI component library, bundled Lucide icons, and dynamic theme system"
+readme = "../../README.md"
+keywords = ["gpui", "ui", "gui", "components", "theme"]
+categories = ["gui"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["bundled-icons"]
+bundled-icons = ["dep:rust-embed"]
+full = [
+    "bundled-icons",
+    "code-editor",
+    "markdown",
+    "color-picker",
+    "env-var-editor",
+    "terminal-themes",
+]
+code-editor = []
+markdown = []
+color-picker = []
+env-var-editor = []
+# Legacy Kerminal feature; planned to move back into kerminal-term in Phase 2.
+terminal-themes = []
+
+[dependencies]
+gpui.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+zeroize.workspace = true
+rust-embed = { workspace = true, optional = true }
+
+[dev-dependencies]
+gpui_platform.workspace = true
