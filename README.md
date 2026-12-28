@@ -11,6 +11,7 @@
 | --- | --- | --- |
 | `tokens/` | `palette.json` + `generate.mjs` | Single Source of Truth generating Rust tokens (`generated_tokens.rs`) and CSS variables (`tokens/dist/klpod221-theme.css`) for Tauri + Vue apps |
 | `crates/klpod221-core` | `klpod221-core` | Pure-Rust utilities (**zero UI deps** — usable by both GPUI & Tauri): `AppPaths`, rotating `tracing` `logging`, and optional `updater` (`latest.json` + `semver`) |
+| `crates/klpod221-vault` | `klpod221-vault` | Pure-Rust encrypted secret vault (**zero UI deps**): AES-256-GCM + Argon2id + `zeroize` + `VaultFile` JSON envelope + optional OS `keychain` (`keyring`) |
 | `crates/klpod221-ui` | `klpod221-ui` | GPUI 0.3 component library, dynamic `Theme` (`gpui::Global`), `ControlSize` scale, **bundled 103 Lucide SVGs** (`UiKitAssets` + `CompositeAssetSource`) |
 | `crates/klpod221-gpui` | `klpod221-gpui` | GPUI app shell foundation: `TokioRuntime` bridge (`spawn_to_gpui`) and `apply_theme` controller |
 
@@ -73,6 +74,7 @@ Publish crates in dependency order:
 
 ```bash
 cargo publish -p klpod221-core
+cargo publish -p klpod221-vault
 cargo publish -p klpod221-ui
 cargo publish -p klpod221-gpui
 ```

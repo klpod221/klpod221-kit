@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/klpod221-core",
+    "crates/klpod221-vault",
     "crates/klpod221-ui",
     "crates/klpod221-gpui",
 ]
