@@ -12,7 +12,7 @@ use gpui::{
     WindowOptions,
 };
 use klpod221_ui::UiKitAssets;
-use klpod221_ui::theme::{ui_tokens, Theme};
+use klpod221_ui::theme::Theme;
 use klpod221_ui::ui::{
     alert_box, checkbox, divider, toggle_switch, AlertKind, Badge, Button, Card, ControlSize, Kbd,
     KeyValueEntry, KeyValueTable, ListRow, ProgressBar, SectionHeader, SettingRow, TabItem, Tabs,
@@ -71,7 +71,6 @@ impl Showcase {
     }
 
     fn apply_theme(&self, cx: &mut App) {
-        ui_tokens::set_light_theme(self.is_light);
         let base = if self.is_light {
             Theme::light()
         } else {
