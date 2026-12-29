@@ -22,6 +22,8 @@
   --k-warning: #facc15;
   --k-danger: #fca5a5;
   --k-danger-solid: #ef4444;
+  --k-accent-bg: color-mix(in srgb, var(--k-accent) 16%, transparent);
+  --k-accent-border: color-mix(in srgb, var(--k-accent) 42%, transparent);
   --k-control-xs: 22px;
   --k-control-sm: 26px;
   --k-control-md: 30px;
@@ -58,4 +60,6 @@
   --k-warning: #d97706;
   --k-danger: #b91c1c;
   --k-danger-solid: #ef4444;
+  --k-accent-bg: color-mix(in srgb, var(--k-accent) 12%, transparent);
+  --k-accent-border: color-mix(in srgb, var(--k-accent) 36%, transparent);
 }

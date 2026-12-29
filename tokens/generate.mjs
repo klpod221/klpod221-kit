@@ -84,6 +84,8 @@ function buildCss(data) {
   for (const [k, v] of Object.entries(data.dark)) {
     lines.push(`  --k-${toKebab(k)}: ${v.toLowerCase()};`);
   }
+  lines.push(`  --k-accent-bg: color-mix(in srgb, var(--k-accent) 16%, transparent);`);
+  lines.push(`  --k-accent-border: color-mix(in srgb, var(--k-accent) 42%, transparent);`);
   for (const [k, v] of Object.entries(data.control_heights_px)) {
     lines.push(`  --k-control-${toKebab(k)}: ${v}px;`);
   }
@@ -98,6 +100,8 @@ function buildCss(data) {
   for (const [k, v] of Object.entries(data.light)) {
     lines.push(`  --k-${toKebab(k)}: ${v.toLowerCase()};`);
   }
+  lines.push(`  --k-accent-bg: color-mix(in srgb, var(--k-accent) 12%, transparent);`);
+  lines.push(`  --k-accent-border: color-mix(in srgb, var(--k-accent) 36%, transparent);`);
   lines.push("}", "");
   return lines.join("\n");
 }
