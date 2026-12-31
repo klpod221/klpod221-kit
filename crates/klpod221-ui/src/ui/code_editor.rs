@@ -465,11 +465,11 @@ impl CodeEditor {
                     if let Some(cb) = &self.on_save {
                         let cb = cb.clone();
                         cb(window, cx);
+                        cx.stop_propagation();
+                        return;
                     }
-                    cx.stop_propagation();
-                    return;
                 }
-                "f" => {
+                "f" if !shift => {
                     self.find_open = !self.find_open;
                     if self.find_open {
                         let fh = self.find_input.read(cx).focus_handle(cx);
@@ -640,7 +640,7 @@ impl CodeEditor {
                 cx.notify();
                 cx.stop_propagation();
             }
-            "enter" if !self.read_only => {
+            "enter" if !self.read_only && !ctrl => {
                 self.buffer.insert_newline();
                 self.scroll_handle
                     .scroll_to_item(self.buffer.cursor().line, ScrollStrategy::Center);
@@ -929,74 +929,6 @@ impl CodeEditor {
         c: &crate::theme::ui_theme::ThemeColors,
         is_light: bool,
     ) -> AnyElement {
-        let cursor = self.buffer.cursor();
-        let is_cursor_line = cursor.line == line_idx;
-        let line_has_sel = sel.is_some_and(|(s, e)| line_idx >= s.line && line_idx <= e.line);
-
-        if line_has_sel || (is_focused && is_cursor_line) {
-            let chars: Vec<char> = line.chars().collect();
-            let sel_range = sel.and_then(|(s, e)| {
-                if line_idx < s.line || line_idx > e.line {
-                    None
-                } else {
-                    let c0 = if line_idx == s.line { s.col } else { 0 };
-                    let c1 = if line_idx == e.line { e.col } else { chars.len() };
-                    Some((c0.min(chars.len()), c1.min(chars.len())))
-                }
-            });
-
-            if let Some((c0, c1)) = sel_range {
-                let before: String = chars[..c0].iter().collect();
-                let mid: String = chars[c0..c1].iter().collect();
-                let after: String = chars[c1..].iter().collect();
-                return div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .whitespace_nowrap()
-                    .text_color(c.text_primary)
-                    .when(!before.is_empty(), |el| el.child(before))
-                    .child(
-                        div()
-                            .bg(c.accent_bg)
-                            .text_color(c.text_primary)
-                            .child(if mid.is_empty() { " ".to_string() } else { mid }),
-                    )
-                    .when(!after.is_empty(), |el| el.child(after))
-                    .into_any_element();
-            }
-
-            if is_focused && is_cursor_line {
-                let col = cursor.col.min(chars.len());
-                let before: String = chars[..col].iter().collect();
-                let after: String = chars[col..].iter().collect();
-                let preedit = self.marked_text.clone();
-                return div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .whitespace_nowrap()
-                    .when(!before.is_empty(), |el| {
-                        el.child(div().text_color(c.text_primary).child(before))
-                    })
-                    .when_some(preedit, |el, p| {
-                        el.child(
-                            div()
-                                .text_color(c.text_primary)
-                                .underline()
-                                .child(p),
-                        )
-                    })
-                    .child(div().w(px(1.5)).h(px(15.0)).bg(c.accent))
-                    .when(!after.is_empty(), |el| {
-                        el.child(div().text_color(c.text_primary).child(after))
-                    })
-                    .into_any_element();
-            }
-        }
-
         let tokens = {
             let mut hasher = DefaultHasher::new();
             line.hash(&mut hasher);
@@ -1014,6 +946,139 @@ impl CodeEditor {
                 computed
             }
         };
+
+        let cursor = self.buffer.cursor();
+        let is_cursor_line = cursor.line == line_idx;
+        let line_char_len = line.chars().count();
+        let sel_range = sel.and_then(|(s, e)| {
+            if line_idx < s.line || line_idx > e.line {
+                None
+            } else {
+                let c0 = if line_idx == s.line { s.col } else { 0 };
+                let c1 = if line_idx == e.line {
+                    e.col
+                } else {
+                    line_char_len
+                };
+                Some((c0.min(line_char_len), c1.min(line_char_len)))
+            }
+        });
+
+        // Selection line: preserve syntax colors while tinting selected slice with accent_bg.
+        if let Some((c0, c1)) = sel_range {
+            if tokens.is_empty() {
+                return div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .child(div().bg(c.accent_bg).child(" "))
+                    .into_any_element();
+            }
+            let mut children: Vec<AnyElement> = Vec::new();
+            let mut pos = 0usize;
+            for tok in tokens {
+                let tok_chars: Vec<char> = tok.text.chars().collect();
+                let tok_len = tok_chars.len();
+                let tok_end = pos + tok_len;
+                let color = gpui::rgb(token_color_for_theme(tok.kind, is_light));
+
+                if tok_end <= c0 || pos >= c1 {
+                    children.push(div().text_color(color).child(tok.text).into_any_element());
+                } else {
+                    let s_rel = c0.saturating_sub(pos).min(tok_len);
+                    let e_rel = c1.saturating_sub(pos).min(tok_len);
+                    if s_rel > 0 {
+                        let before: String = tok_chars[..s_rel].iter().collect();
+                        children.push(div().text_color(color).child(before).into_any_element());
+                    }
+                    if e_rel > s_rel {
+                        let mid: String = tok_chars[s_rel..e_rel].iter().collect();
+                        children.push(
+                            div()
+                                .bg(c.accent_bg)
+                                .text_color(color)
+                                .child(mid)
+                                .into_any_element(),
+                        );
+                    }
+                    if e_rel < tok_len {
+                        let after: String = tok_chars[e_rel..].iter().collect();
+                        children.push(div().text_color(color).child(after).into_any_element());
+                    }
+                }
+                pos = tok_end;
+            }
+            if c0 == c1 {
+                children.push(div().bg(c.accent_bg).child(" ").into_any_element());
+            }
+            return div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .whitespace_nowrap()
+                .children(children)
+                .into_any_element();
+        }
+
+        // Active cursor line: preserve syntax colors and split only at caret column.
+        if is_focused && is_cursor_line {
+            let col = cursor.col.min(line_char_len);
+            let preedit = self.marked_text.clone();
+            let mut children: Vec<AnyElement> = Vec::new();
+            let mut pos = 0usize;
+            let mut caret_inserted = false;
+
+            let push_caret = |children: &mut Vec<AnyElement>| {
+                if let Some(p) = &preedit {
+                    children.push(
+                        div()
+                            .text_color(c.text_primary)
+                            .underline()
+                            .child(p.clone())
+                            .into_any_element(),
+                    );
+                }
+                children.push(div().w(px(1.5)).h(px(15.0)).bg(c.accent).into_any_element());
+            };
+
+            for tok in tokens {
+                let tok_chars: Vec<char> = tok.text.chars().collect();
+                let tok_len = tok_chars.len();
+                let tok_end = pos + tok_len;
+                let color = gpui::rgb(token_color_for_theme(tok.kind, is_light));
+
+                if !caret_inserted && col >= pos && col < tok_end {
+                    let split = col - pos;
+                    if split > 0 {
+                        let before: String = tok_chars[..split].iter().collect();
+                        children.push(div().text_color(color).child(before).into_any_element());
+                    }
+                    push_caret(&mut children);
+                    caret_inserted = true;
+                    let after: String = tok_chars[split..].iter().collect();
+                    if !after.is_empty() {
+                        children.push(div().text_color(color).child(after).into_any_element());
+                    }
+                } else {
+                    children.push(div().text_color(color).child(tok.text).into_any_element());
+                }
+                pos = tok_end;
+            }
+            if !caret_inserted {
+                push_caret(&mut children);
+            }
+            return div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .whitespace_nowrap()
+                .children(children)
+                .into_any_element();
+        }
+
         if tokens.is_empty() {
             return div().flex_1().min_w_0().child(" ").into_any_element();
         }

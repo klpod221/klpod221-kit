@@ -21,7 +21,7 @@ full = [
     "env-var-editor",
     "terminal-themes",
 ]
-code-editor = []
+code-editor = ["dep:klpod221-core"]
 markdown = []
 color-picker = []
 env-var-editor = []
@@ -29,6 +29,7 @@ env-var-editor = []
 terminal-themes = []
 
 [dependencies]
+klpod221-core = { version = "0.5.1", path = "../klpod221-core", default-features = false, optional = true }
 gpui.workspace = true
 parking_lot.workspace = true
 serde.workspace = true

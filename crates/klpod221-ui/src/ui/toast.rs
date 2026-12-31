@@ -17,6 +17,16 @@ pub enum ToastKind {
     Info,
 }
 
+impl ToastKind {
+    pub fn default_duration(&self) -> std::time::Duration {
+        match self {
+            Self::Success | Self::Info => std::time::Duration::from_millis(3500),
+            Self::Warning => std::time::Duration::from_secs(5),
+            Self::Error => std::time::Duration::from_secs(7),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ToastMessage {
     pub id: u64,

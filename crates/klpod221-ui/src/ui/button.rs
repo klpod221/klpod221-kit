@@ -4,9 +4,10 @@
 use crate::theme::Theme;
 use crate::ui::icon::icon;
 use crate::ui::size::ControlSize;
+use gpui::prelude::FluentBuilder;
 use gpui::{
-    div, px, App, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled,
-    Window,
+    div, px, App, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window,
 };
 use std::sync::Arc;
 
@@ -29,6 +30,7 @@ pub struct Button {
     variant: ButtonVariant,
     size: ControlSize,
     active: bool,
+    tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
 
@@ -41,6 +43,7 @@ impl Button {
             variant: ButtonVariant::Secondary,
             size: ControlSize::Md,
             active: false,
+            tooltip: None,
             on_click: None,
         }
     }
@@ -53,6 +56,7 @@ impl Button {
             variant: ButtonVariant::Ghost,
             size: ControlSize::Sm,
             active: false,
+            tooltip: None,
             on_click: None,
         }
     }
@@ -109,6 +113,11 @@ impl Button {
 
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
         self
     }
 
@@ -227,6 +236,8 @@ impl gpui::RenderOnce for Button {
                 cx.stop_propagation();
             });
         }
-        el
+        el.when_some(self.tooltip, |el, tip| {
+            el.tooltip(move |_, cx| crate::ui::tooltip::tooltip_view(tip.clone(), cx))
+        })
     }
 }

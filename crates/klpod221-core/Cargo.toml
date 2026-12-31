@@ -12,7 +12,7 @@ repository.workspace = true
 
 [features]
 default = []
-updater = ["dep:reqwest", "dep:semver", "dep:serde", "dep:serde_json"]
+updater = ["dep:reqwest", "dep:semver", "dep:serde_json"]
 full = ["updater"]
 
 [dependencies]
@@ -23,5 +23,5 @@ tracing-appender.workspace = true
 tracing-log.workspace = true
 reqwest = { workspace = true, optional = true }
 semver = { workspace = true, optional = true }
-serde = { workspace = true, optional = true }
+serde.workspace = true
 serde_json = { workspace = true, optional = true }

@@ -5,8 +5,8 @@ pub mod format;
 
 pub use format::{
     compare_cells, format_row_csv, format_row_json, format_row_sql_insert, format_row_tsv,
-    row_matches_filter, CellEdit, DataCell, DataColumn, DataSourceMode, SortDirection, SortState,
-    TableQuery,
+    row_matches_filter, CellEdit, ColumnKeyKind, DataCell, DataColumn, DataSourceMode,
+    SortDirection, SortState, TableQuery,
 };
 
 use crate::theme::Theme;
@@ -914,6 +914,15 @@ impl Render for DataTable {
                     _ => None,
                 };
                 let accent = c.accent;
+                let is_light = Theme::active(cx).is_light;
+                let key_icon = col.key_kind.map(|k| {
+                    let color = match k {
+                        ColumnKeyKind::Primary => gpui::rgb(if is_light { 0x0284c7 } else { 0x38bdf8 }),
+                        ColumnKeyKind::Foreign => gpui::rgb(if is_light { 0xd97706 } else { 0xfbbf24 }),
+                    };
+                    ("key", color)
+                });
+                let type_label = col.type_label.clone();
 
                 div()
                     .id(SharedString::from(format!("dt-hdr-{ci}")))
@@ -937,9 +946,29 @@ impl Render for DataTable {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .when(align_right, |el| el.text_right())
-                            .child(col.label.clone()),
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .when(align_right, |el| el.justify_end())
+                            .when_some(key_icon, |el, (name, col_c)| {
+                                el.child(icon(name, 11.0, col_c))
+                            })
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(col.label.clone()),
+                            )
+                            .when_some(type_label, |el, t| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .font_weight(FontWeight::NORMAL)
+                                        .text_color(c.text_dim)
+                                        .flex_shrink_0()
+                                        .child(t),
+                                )
+                            }),
                     )
                     .when_some(sort_icon, |el, (name, col_c)| {
                         el.child(icon(name, 11.0, col_c))

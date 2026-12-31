@@ -387,14 +387,13 @@ impl TextInput {
                 cx.notify();
                 cx.stop_propagation();
             }
-            "enter" => {
+            "enter" if !ctrl => {
                 let val = self.value.clone();
                 self.emit(TextInputAction::Submit(val), window, cx);
                 cx.stop_propagation();
             }
             "escape" => {
                 self.emit(TextInputAction::Escape, window, cx);
-                cx.stop_propagation();
             }
             "tab" => {
                 if shift {

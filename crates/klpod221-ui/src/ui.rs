@@ -30,6 +30,7 @@ pub mod status_bar;
 pub mod tabs;
 pub mod text_input;
 pub mod toast;
+pub mod tooltip;
 pub mod tree_view;
 
 pub use badge::Badge;
@@ -48,8 +49,8 @@ pub use context_menu::{
 };
 pub use data_table::{
     compare_cells, format_row_csv, format_row_json, format_row_sql_insert, format_row_tsv,
-    row_matches_filter, CellEdit, DataCell, DataColumn, DataSourceMode, DataTable, DataTableAction,
-    SortDirection, SortState, TableQuery,
+    row_matches_filter, CellEdit, ColumnKeyKind, DataCell, DataColumn, DataSourceMode, DataTable,
+    DataTableAction, SortDirection, SortState, TableQuery,
 };
 pub use drawer::{Drawer, DrawerPosition};
 #[cfg(feature = "env-var-editor")]
@@ -74,4 +75,5 @@ pub use status_bar::{StatusBar, StatusBarItem};
 pub use tabs::{TabItem, TabVariant, Tabs};
 pub use text_input::{TextInput, TextInputAction};
 pub use toast::{render_toast_stack, ToastKind, ToastMessage};
+pub use tooltip::{tooltip_view, with_tooltip, StatusPill, StatusPillTone};
 pub use tree_view::TreeNode;

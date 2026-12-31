@@ -3,11 +3,20 @@
 
 use std::cmp::Ordering;
 
+/// Optional key badge shown in a [`DataColumn`] header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnKeyKind {
+    Primary,
+    Foreign,
+}
+
 /// Column definition for [`super::DataTable`].
 #[derive(Debug, Clone)]
 pub struct DataColumn {
     pub id: String,
     pub label: String,
+    pub type_label: Option<String>,
+    pub key_kind: Option<ColumnKeyKind>,
     pub width: f32,
     pub min_width: f32,
     pub align_right: bool,
@@ -21,6 +30,8 @@ impl DataColumn {
         Self {
             id: id.into(),
             label: label.into(),
+            type_label: None,
+            key_kind: None,
             width: 150.0,
             min_width: 64.0,
             align_right: false,
@@ -28,6 +39,17 @@ impl DataColumn {
             editable: true,
             visible: true,
         }
+    }
+
+    pub fn type_label(mut self, type_label: impl Into<String>) -> Self {
+        let t = type_label.into();
+        self.type_label = if t.trim().is_empty() { None } else { Some(t) };
+        self
+    }
+
+    pub fn key_kind(mut self, key_kind: ColumnKeyKind) -> Self {
+        self.key_kind = Some(key_kind);
+        self
     }
 
     pub fn width(mut self, width: f32) -> Self {

@@ -8,10 +8,13 @@
 
 pub mod logging;
 pub mod paths;
+pub mod shortcuts;
+pub mod syntax;
 #[cfg(feature = "updater")]
 pub mod updater;
 
 pub use logging::{init as init_logging, LogConfig};
 pub use paths::AppPaths;
+pub use shortcuts::{KeyBinding, ShortcutDef, ShortcutRegistry};
 #[cfg(feature = "updater")]
 pub use updater::{check_github_latest, is_version_newer, UpdateInfo};

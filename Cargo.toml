@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/klpod221-ui"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 license = "MIT"
 authors = ["klpod221 <klpod221@gmail.com>"]
