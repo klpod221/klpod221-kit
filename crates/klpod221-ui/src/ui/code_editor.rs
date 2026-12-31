@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 pub mod buffer;
+pub mod completion;
 pub mod syntax;
+
+pub use completion::{
+    CompletionContext, CompletionItem, CompletionKind, CompletionProvider, CompletionRange,
+    CompletionResult,
+};
 
 use crate::theme::Theme;
 use crate::ui::badge::Badge;
@@ -10,10 +16,11 @@ use crate::ui::button::Button;
 use crate::ui::context_menu::{try_context_menu_store, ContextMenuItem};
 use crate::ui::text_input::{TextInput, TextInputAction};
 use buffer::{CodeBuffer, TextPos};
+use completion::{CompletionState, MAX_VISIBLE_ITEMS};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     div, px, uniform_list, AnyElement, App, AppContext, Bounds, ClipboardItem, Context,
-    ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable,
+    ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Render,
     ScrollStrategy, SharedString, Styled, UTF16Selection, UniformListScrollHandle, Window,
 };
@@ -44,6 +51,10 @@ pub struct CodeEditor {
     token_cache: Mutex<HashMap<u64, Vec<Token>>>,
     is_dragging: bool,
     on_save: Option<SaveHandler>,
+    completion_provider: Option<CompletionProvider>,
+    completion_triggers: Vec<char>,
+    completion: CompletionState,
+    first_visible_line: Arc<Mutex<usize>>,
 }
 
 impl CodeEditor {
@@ -102,6 +113,10 @@ impl CodeEditor {
             token_cache: Mutex::new(HashMap::new()),
             is_dragging: false,
             on_save: None,
+            completion_provider: None,
+            completion_triggers: vec!['.'],
+            completion: CompletionState::new(),
+            first_visible_line: Arc::new(Mutex::new(0)),
         }
     }
 
@@ -115,6 +130,23 @@ impl CodeEditor {
         handler: impl Fn(&mut Window, &mut App) + Send + Sync + 'static,
     ) -> Self {
         self.on_save = Some(Arc::new(handler));
+        self
+    }
+
+    pub fn with_completion_provider(mut self, provider: CompletionProvider) -> Self {
+        self.completion_provider = Some(provider);
+        self
+    }
+
+    pub fn set_completion_provider(&mut self, provider: Option<CompletionProvider>) {
+        self.completion_provider = provider;
+        if self.completion_provider.is_none() {
+            self.completion.close();
+        }
+    }
+
+    pub fn with_completion_triggers(mut self, triggers: Vec<char>) -> Self {
+        self.completion_triggers = triggers;
         self
     }
 
@@ -183,6 +215,146 @@ impl CodeEditor {
             safe_byte -= 1;
         }
         line[..safe_byte].chars().count()
+    }
+
+    fn x_for_col(&self, line: &str, col: usize, window: &Window) -> Pixels {
+        let base = px(62.0);
+        if line.is_empty() || col == 0 {
+            return base;
+        }
+        let byte_idx = line
+            .char_indices()
+            .nth(col)
+            .map(|(i, _)| i)
+            .unwrap_or(line.len());
+        let run = gpui::TextRun {
+            len: line.len(),
+            font: gpui::font("FiraCode Nerd Font"),
+            color: gpui::rgb(0xffffff).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let shaped = window.text_system().shape_line(
+            SharedString::from(line.to_string()),
+            px(12.0),
+            &[run],
+            None,
+        );
+        base + shaped.x_for_index(byte_idx)
+    }
+
+    fn cursor_byte_offset(&self) -> usize {
+        let cursor = self.buffer.cursor();
+        let lines = self.buffer.lines();
+        let mut offset = 0usize;
+        for line in lines.iter().take(cursor.line) {
+            offset += line.len() + 1;
+        }
+        if let Some(cur_line) = lines.get(cursor.line) {
+            let line_byte = cur_line
+                .char_indices()
+                .nth(cursor.col)
+                .map(|(i, _)| i)
+                .unwrap_or(cur_line.len());
+            offset += line_byte;
+        }
+        offset
+    }
+
+    fn current_word_prefix(&self) -> (usize, usize, String) {
+        let cursor = self.buffer.cursor();
+        let Some(line) = self.buffer.lines().get(cursor.line) else {
+            return (0, 0, String::new());
+        };
+        let chars: Vec<char> = line.chars().collect();
+        let col = cursor.col.min(chars.len());
+        let is_ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+        let mut start = col;
+        while start > 0 && is_ident(chars[start - 1]) {
+            start -= 1;
+        }
+        let mut end = col;
+        while end < chars.len() && is_ident(chars[end]) {
+            end += 1;
+        }
+        let prefix: String = chars[start..col].iter().collect();
+        (start, end, prefix)
+    }
+
+    fn trigger_completion(
+        &mut self,
+        trigger: Option<char>,
+        explicit: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.read_only {
+            self.completion.close();
+            return;
+        }
+        let Some(provider) = self.completion_provider.clone() else {
+            return;
+        };
+        let cursor = self.buffer.cursor();
+        let (start_col, end_col, prefix) = self.current_word_prefix();
+        if !explicit && trigger.is_none() && prefix.is_empty() {
+            self.completion.close();
+            cx.notify();
+            return;
+        }
+
+        // Monaco client-side re-filter fast path when typing within the same word.
+        if self.completion.is_open()
+            && !explicit
+            && trigger.is_none()
+            && !self.completion.cached_incomplete()
+            && self.completion.anchor_line() == cursor.line
+            && self.completion.anchor_start_col() == start_col
+        {
+            self.completion.refilter(&prefix);
+            cx.notify();
+            return;
+        }
+
+        let text = self.buffer.text();
+        let cursor_byte = self.cursor_byte_offset();
+        let ctx = CompletionContext {
+            text: &text,
+            line: cursor.line,
+            col: cursor.col,
+            cursor_byte,
+            prefix: &prefix,
+            replace_start_col: start_col,
+            replace_end_col: end_col,
+            trigger,
+            explicit,
+        };
+        let result = provider(&ctx);
+        self.completion.open_with(cursor.line, start_col, &prefix, result);
+        cx.notify();
+    }
+
+    fn accept_completion(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(item) = self.completion.accept_selected() else {
+            return false;
+        };
+        let cursor = self.buffer.cursor();
+        let line_len = self
+            .buffer
+            .lines()
+            .get(cursor.line)
+            .map(|l| l.chars().count())
+            .unwrap_or(0);
+        let (r_start, r_end) = if let Some(range) = item.replace_range {
+            (range.start_col.min(line_len), range.end_col.min(line_len))
+        } else {
+            let (word_start, _, _) = self.current_word_prefix();
+            (word_start.min(line_len), cursor.col.min(line_len))
+        };
+        self.buffer
+            .replace_match(cursor.line, r_start, r_end, &item.insert_text);
+        cx.notify();
+        true
     }
 
     fn word_bounds_in_line(line: &str, col: usize) -> (usize, usize) {
@@ -284,6 +456,11 @@ impl CodeEditor {
 
         if ctrl {
             match key {
+                "space" => {
+                    self.trigger_completion(None, true, cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 "s" => {
                     if let Some(cb) = &self.on_save {
                         let cb = cb.clone();
@@ -361,6 +538,39 @@ impl CodeEditor {
             }
         }
 
+        if self.completion.is_open() {
+            match key {
+                "up" => {
+                    self.completion.move_selection(-1);
+                    cx.notify();
+                    cx.stop_propagation();
+                    return;
+                }
+                "down" => {
+                    self.completion.move_selection(1);
+                    cx.notify();
+                    cx.stop_propagation();
+                    return;
+                }
+                "tab" | "enter" => {
+                    if self.accept_completion(cx) {
+                        cx.stop_propagation();
+                        return;
+                    }
+                }
+                "escape" => {
+                    self.completion.close();
+                    cx.notify();
+                    cx.stop_propagation();
+                    return;
+                }
+                "left" | "right" | "home" | "end" | "pageup" | "pagedown" => {
+                    self.completion.close();
+                }
+                _ => {}
+            }
+        }
+
         match key {
             "left" => {
                 self.buffer.move_left(shift);
@@ -412,6 +622,16 @@ impl CodeEditor {
             }
             "backspace" if !self.read_only => {
                 self.buffer.backspace();
+                if self.completion.is_open() {
+                    let cur = self.buffer.cursor();
+                    if cur.line != self.completion.anchor_line()
+                        || cur.col < self.completion.anchor_start_col()
+                    {
+                        self.completion.close();
+                    } else {
+                        self.trigger_completion(None, false, cx);
+                    }
+                }
                 cx.notify();
                 cx.stop_propagation();
             }
@@ -509,6 +729,195 @@ impl CodeEditor {
                     });
                 }),
             )
+    }
+
+    fn render_completion_popup(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.completion.is_open() {
+            return None;
+        }
+        let filtered = self.completion.filtered();
+        if filtered.is_empty() {
+            return None;
+        }
+
+        let theme = Theme::active(cx);
+        let c = theme.colors;
+        let is_light = theme.is_light;
+        let cursor = self.buffer.cursor();
+        let cur_line = self
+            .buffer
+            .lines()
+            .get(cursor.line)
+            .map(String::as_str)
+            .unwrap_or("");
+        let first_visible = *self.first_visible_line.lock();
+        let row_in_view = cursor.line.saturating_sub(first_visible);
+
+        let visible_count = filtered.len().min(MAX_VISIBLE_ITEMS);
+        let row_h = 24.0_f32;
+        let footer_h = 22.0_f32;
+        let popup_w = 360.0_f32;
+        let popup_h = (visible_count as f32) * row_h + footer_h + 2.0;
+
+        let anchor_x: f32 = self
+            .x_for_col(cur_line, self.completion.anchor_start_col(), window)
+            .into();
+        let bounds = *self.bounds_ref.lock();
+        let (left, top) = if let Some(b) = bounds {
+            let editor_w: f32 = b.size.width.into();
+            let editor_h: f32 = b.size.height.into();
+            let clamped_x = anchor_x.clamp(8.0, (editor_w - popup_w - 8.0).max(8.0));
+            let below_y = 8.0 + ((row_in_view + 1) as f32) * 20.0;
+            let y = if below_y + popup_h > editor_h {
+                (8.0 + (row_in_view as f32) * 20.0 - popup_h).max(4.0)
+            } else {
+                below_y
+            };
+            (clamped_x, y)
+        } else {
+            (anchor_x.max(8.0), 8.0 + ((row_in_view + 1) as f32) * 20.0)
+        };
+
+        let offset = self.completion.scroll_offset();
+        let selected = self.completion.selected();
+        let end = (offset + MAX_VISIBLE_ITEMS).min(filtered.len());
+        let entity = cx.entity().clone();
+
+        let rows: Vec<AnyElement> = (offset..end)
+            .map(|idx| {
+                let entry = &filtered[idx];
+                let is_sel = idx == selected;
+                let badge_color = gpui::rgb(entry.item.kind.badge_color(is_light));
+                let badge_text = entry.item.kind.badge_label();
+                let ent_click = entity.clone();
+
+                // Build label spans with highlighted fuzzy-matched characters.
+                let mut label_el = div()
+                    .flex()
+                    .items_center()
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .min_w_0();
+                let chars: Vec<char> = entry.item.label.chars().collect();
+                let mut i = 0usize;
+                while i < chars.len() {
+                    let is_match = entry.matched_indices.contains(&i);
+                    let start = i;
+                    i += 1;
+                    while i < chars.len() && entry.matched_indices.contains(&i) == is_match {
+                        i += 1;
+                    }
+                    let seg: String = chars[start..i].iter().collect();
+                    if is_match {
+                        label_el = label_el.child(
+                            div()
+                                .text_color(c.accent)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(seg),
+                        );
+                    } else {
+                        label_el = label_el.child(div().text_color(c.text_primary).child(seg));
+                    }
+                }
+
+                div()
+                    .id(SharedString::from(format!("ce-comp-{idx}")))
+                    .h(px(row_h))
+                    .w_full()
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .cursor_pointer()
+                    .when(is_sel, |el| el.bg(c.accent_bg))
+                    .when(!is_sel, |el| el.hover(|s| s.bg(c.surface_hover)))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .min_w_0()
+                            .flex_1()
+                            .child(
+                                div()
+                                    .w(px(22.0))
+                                    .h(px(16.0))
+                                    .flex_shrink_0()
+                                    .rounded_sm()
+                                    .border_1()
+                                    .border_color(badge_color)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(badge_color)
+                                    .child(badge_text),
+                            )
+                            .child(label_el),
+                    )
+                    .when_some(entry.item.detail.clone(), |el, detail| {
+                        el.child(
+                            div()
+                                .text_xs()
+                                .text_color(c.text_dim)
+                                .whitespace_nowrap()
+                                .flex_shrink_0()
+                                .child(detail),
+                        )
+                    })
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        cx.stop_propagation();
+                        ent_click.update(cx, |this, cx| {
+                            this.completion.select_index(idx);
+                            this.accept_completion(cx);
+                        });
+                    })
+                    .into_any_element()
+            })
+            .collect();
+
+        Some(
+            div()
+                .id("code-editor-completion")
+                .occlude()
+                .absolute()
+                .left(px(left))
+                .top(px(top))
+                .w(px(popup_w))
+                .rounded_md()
+                .border_1()
+                .border_color(c.border_subtle)
+                .bg(c.bg_secondary)
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                    cx.stop_propagation();
+                })
+                .children(rows)
+                .child(
+                    div()
+                        .h(px(footer_h))
+                        .px_2()
+                        .border_t_1()
+                        .border_color(c.border_subtle)
+                        .bg(c.bg_primary)
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .text_xs()
+                        .text_color(c.text_dim)
+                        .child(format!("{}/{}", selected + 1, filtered.len()))
+                        .child("Tab/Enter accept · Esc close"),
+                )
+                .into_any_element(),
+        )
     }
 
     fn render_line_content(
@@ -676,6 +1085,19 @@ impl EntityInputHandler for CodeEditor {
         self.marked_text = None;
         if !self.read_only && !new_text.is_empty() {
             self.buffer.insert_text(new_text);
+            if new_text.chars().count() == 1 {
+                if let Some(ch) = new_text.chars().next() {
+                    if self.completion_triggers.contains(&ch) {
+                        self.trigger_completion(Some(ch), false, cx);
+                    } else if ch.is_alphanumeric() || ch == '_' || ch == '$' {
+                        self.trigger_completion(None, false, cx);
+                    } else {
+                        self.completion.close();
+                    }
+                }
+            } else {
+                self.completion.close();
+            }
             cx.notify();
         }
     }
@@ -723,6 +1145,7 @@ impl Render for CodeEditor {
         let focus_handle = self.focus_handle.clone();
         let entity = cx.entity().clone();
         let bounds_ref = self.bounds_ref.clone();
+        let first_visible_line = self.first_visible_line.clone();
         let cursor = self.buffer.cursor();
         let total_lines = self.buffer.lines().len();
         let matches = if self.find_open {
@@ -775,6 +1198,7 @@ impl Render for CodeEditor {
                                 .unwrap_or(0);
                             this.buffer.set_cursor(TextPos::new(last_line, last_col), false);
                             this.is_dragging = false;
+                            this.completion.close();
                             cx.notify();
                         }),
                     )
@@ -919,6 +1343,7 @@ impl Render for CodeEditor {
                             "code-editor-list",
                             total_lines,
                             cx.processor(move |this, range: Range<usize>, window, cx| {
+                                *first_visible_line.lock() = range.start;
                                 let theme = Theme::active(cx);
                                 let c = theme.colors;
                                 let is_light = theme.is_light;
@@ -1014,6 +1439,7 @@ impl Render for CodeEditor {
                                                             );
                                                             this.is_dragging = !ev.modifiers.shift;
                                                         }
+                                                        this.completion.close();
                                                         cx.notify();
                                                     });
                                                 },
@@ -1042,7 +1468,12 @@ impl Render for CodeEditor {
                         )
                         .track_scroll(&self.scroll_handle)
                         .size_full(),
-                    ),
+                    )
+                    .when(is_focused, |el| {
+                        el.when_some(self.render_completion_popup(window, cx), |el, popup| {
+                            el.child(popup)
+                        })
+                    }),
             )
             .child(
                 div()

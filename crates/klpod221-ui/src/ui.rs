@@ -36,7 +36,10 @@ pub use badge::Badge;
 pub use button::Button;
 pub use card::{divider, vertical_divider, Card, SectionHeader, SettingRow};
 #[cfg(feature = "code-editor")]
-pub use code_editor::CodeEditor;
+pub use code_editor::{
+    CodeEditor, CompletionContext, CompletionItem, CompletionKind, CompletionProvider,
+    CompletionRange, CompletionResult,
+};
 #[cfg(feature = "color-picker")]
 pub use color_picker::{parse_hex_color, ColorPicker};
 pub use context_menu::{
